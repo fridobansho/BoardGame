@@ -19,9 +19,9 @@ description: >-
 2. `GameSession.MakeMove` dispatches by payload shape (`toX`/`toY` -> `PieceMove`, `isPass`/`placements` -> `WordMove`, `digit` -> `SudokuMove`, else `Location`), so no per-game branch is needed unless adding a new payload shape.
 
 ## 3. Frontend (`BoardGame.Web/wwwroot`)
-1. Add the game entry to `GAME_REGISTRY` in `BoardGame/BoardGame.Web/wwwroot/js/app.js` (`id`, `name`, `shortName`, `icon`, `category`, `supportsDaily`, `supportsSolo`, `supportsAiVsAi`, `defaultWidth`, `defaultHeight`, `variants`, `gridOptions`, `rules`).
+1. Add the game entry to `GAME_REGISTRY` in `BoardGame/BoardGame.Web/wwwroot/js/game-registry.js` (`id`, `name`, `shortName`, `icon`, `category`, `supportsDaily`, `supportsSolo`, `supportsAiVsAi`, `defaultWidth`, `defaultHeight`, `variants`, `gridOptions`, `rules`).
 2. Add the game pill button (with matching `data-category`) to `#group-game`, `#group-setting-fav`, and `#group-lb-filter` in `BoardGame/BoardGame.Web/wwwroot/index.html`.
-3. Add a `render<GameName>(session)` renderer in `app.js` (gate interactive cell clicks with `!isSpectator`) and styles in `style.css`, then bump `?v=N` on `style.css` and `app.js` in `index.html`.
+3. Add a `render<GameName>(session)` renderer in `BoardGame/BoardGame.Web/wwwroot/js/renderers.js` (gate interactive cell clicks with `!isSpectator`) and styles in `BoardGame/BoardGame.Web/wwwroot/css/games.css`, then bump `?v=N` on any changed imports (`renderers.js` in `app.js`, `games.css` in `style.css`, and `style.css` / `app.js` in `index.html`).
 
 ## 4. Verification
 1. Add unit and session round-trip tests in `BoardGame/BoardGame.Tests/`.
