@@ -14,6 +14,13 @@
 - **Responsive dropdown sync**: When synchronizing `.pill-group` controls into `<select class="responsive-select">` dropdowns, always query `.pill-btn:not(.hidden)` so category-filtered games and hidden mode options never appear in mobile dropdowns.
 - **Daily puzzle integrity**: Never seed `new Random(yyyyMMdd)` directly against a sorted list for daily puzzles (the first sample steps linearly); use a deterministic hash or pre-shuffled schedule. Prevent `Undo` and daily rematch/repeat-session leaderboard farming in deduction puzzles like Wordle.
 
+## Engine & Web Session Invariants
+- **Player reference mapping**: `IGameLogic.PlayerPieces` uses `IPlayer` reference equality; when a guest joins a Wi-Fi room (`JoinRoomAsGuest`), mutate the existing `Players[1]` name or re-run `GameLogic.MapPieces(Players)` so Player 2 moves do not throw `ArgumentOutOfRangeException`.
+- **Draw detection (`GetWinners`)**: `BoardGame.Library` implementations return *all* players (`winners.Count > 1`) on a full-board draw; `GameSession` must require `winners.Count == 1` for a win and treat `winners.Count > 1` as a draw.
+- **Stateful logic reset & undo**: Reset internal `IGameLogic` flags (e.g., `ChompLogic.PoisonEaten` / `LastPlayerWhoMoved`) inside `InitializeBoard()` and recompute/restore them on `Undo()` so rematches and undos never inherit stale game-over state.
+- **Replay & web payload hygiene**: Replay scrubbers must render stored `MoveHistory[stepIndex].grid` snapshots (skipping `MoveNumber: 0` with `null` coordinates in any fallback), frontend `fetch` bodies must match C# DTO field names (e.g., `playerIndex`), and user/host strings must be passed through `escapeHtml(...)` before `innerHTML` insertion.
+- **Pre-merge verification**: Ensure `GameSession` tests cover Wi-Fi room guest moves, board-full draws, and rematch/undo cycles before merging to `master`.
+
 ## Console & TUI Invariants
 - **Scroll-proof in-place rendering**: In-place console rendering must never rely on absolute `Console.SetCursorPosition(left, top)`. Use relative ANSI cursor movement (`\x1b[{N}F` - Cursor Previous Line) and line clearing (`\x1b[2K`) so rendering remains intact regardless of viewport position.
 - **Alternate screen buffer**: Interactive full-screen animations or demo runners must use the xterm alternate screen buffer (`\x1b[?1049h` / `\x1b[?1049l`) to prevent polluting the user's terminal scrollback, auto-falling back to stream mode when output is redirected.
