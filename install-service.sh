@@ -101,6 +101,8 @@ echo ">> Symlinking:"
 echo "   Source: $SOURCE_UNIT"
 echo "   Target: $TARGET_UNIT"
 ln -sfn "$SOURCE_UNIT" "$TARGET_UNIT"
+mkdir -p "$HOME/.config/containers-dashboard/plugins"
+ln -sfn "$SCRIPT_DIR/dashboard-plugin" "$HOME/.config/containers-dashboard/plugins/boardgame"
 
 # 4. Reload systemd user daemon
 echo ">> Reloading systemd user daemon..."
