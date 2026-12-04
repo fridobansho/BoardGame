@@ -55,7 +55,11 @@ export function recordGameResult(session, { isSpectator, playerToken, playerName
   stats.matches++;
 
   const isSoloOrDaily = session.mode === 'daily' || session.mode === 'solo';
-  const storedName = (playerName || localStorage.getItem('bg_player_name') || '').trim();
+  let fallbackName = '';
+  try {
+    if (typeof localStorage !== 'undefined') fallbackName = localStorage.getItem('bg_player_name') || '';
+  } catch (e) { }
+  const storedName = (playerName || fallbackName).trim();
   let isP1 = true;
   if (session.mode === 'room') {
     if (playerToken === 'p1') isP1 = true;

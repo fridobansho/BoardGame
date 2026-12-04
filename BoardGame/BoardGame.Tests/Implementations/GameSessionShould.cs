@@ -1177,5 +1177,56 @@ public class GameSessionShould
         dailyWordle.InitializeBoard(dummyBoard);
         dailyWordle.SecretWord.ShouldBe("ALONE");
     }
+
+    [Test]
+    public void PrecacheAllStaticAssetsAndValidManifest()
+    {
+        string dir = System.AppContext.BaseDirectory;
+        string wwwroot = null;
+        while (dir != null)
+        {
+            string candidate = System.IO.Path.Combine(dir, "BoardGame.Web", "wwwroot");
+            if (System.IO.Directory.Exists(candidate))
+            {
+                wwwroot = candidate;
+                break;
+            }
+            string nested = System.IO.Path.Combine(dir, "BoardGame", "BoardGame.Web", "wwwroot");
+            if (System.IO.Directory.Exists(nested))
+            {
+                wwwroot = nested;
+                break;
+            }
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        }
+
+        wwwroot.ShouldNotBeNull();
+        string swContent = System.IO.File.ReadAllText(System.IO.Path.Combine(wwwroot, "sw.js"));
+
+        // Every local JS module under wwwroot/js must be precached in sw.js
+        foreach (string jsFile in System.IO.Directory.GetFiles(System.IO.Path.Combine(wwwroot, "js"), "*.js"))
+        {
+            string fileName = System.IO.Path.GetFileName(jsFile);
+            swContent.ShouldContain($"./js/{fileName}", customMessage: $"sw.js must precache ./js/{fileName} for offline/PWA support");
+        }
+
+        // Every local CSS file under wwwroot/css must be precached in sw.js
+        foreach (string cssFile in System.IO.Directory.GetFiles(System.IO.Path.Combine(wwwroot, "css"), "*.css"))
+        {
+            string fileName = System.IO.Path.GetFileName(cssFile);
+            swContent.ShouldContain($"./css/{fileName}", customMessage: $"sw.js must precache ./css/{fileName} for offline/PWA support");
+        }
+
+        // manifest.json must be valid JSON with required PWA fields
+        string manifestPath = System.IO.Path.Combine(wwwroot, "manifest.json");
+        System.IO.File.Exists(manifestPath).ShouldBeTrue();
+        using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(manifestPath));
+        doc.RootElement.TryGetProperty("name", out _).ShouldBeTrue();
+        doc.RootElement.TryGetProperty("start_url", out _).ShouldBeTrue();
+        doc.RootElement.TryGetProperty("display", out _).ShouldBeTrue();
+        doc.RootElement.TryGetProperty("icons", out var icons).ShouldBeTrue();
+        icons.GetArrayLength().ShouldBeGreaterThan(0);
+    }
 }
+
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'boardgame-v3';
+const CACHE_NAME = 'boardgame-v4';
 
 const PRECACHE_ASSETS = [
   './',
@@ -11,6 +11,7 @@ const PRECACHE_ASSETS = [
   './css/modals.css',
   './css/games.css',
   './js/app.js',
+  './js/client-utils.js',
   './js/game-registry.js',
   './js/renderers.js',
   './js/audio-fx.js',

@@ -124,7 +124,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         @SuppressWarnings("deprecation")
         public void vibrate(int durationMs) {
-            int ms = Math.max(1, Math.min(500, durationMs));
+            int ms = WebAssetHelper.clampVibrationMs(durationMs);
             Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrator == null || !vibrator.hasVibrator()) return;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -142,7 +142,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setServerUrl(String url) {
             if (prefs == null) return;
-            String clean = url == null ? "" : url.trim();
+            String clean = WebAssetHelper.sanitizeServerUrl(url);
             prefs.edit().putString(KEY_SERVER_URL, clean).apply();
         }
 
@@ -167,25 +167,19 @@ public class MainActivity extends Activity {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();
-            if (uri == null || !VIRTUAL_HOST.equalsIgnoreCase(uri.getHost())) {
+            if (uri == null || !WebAssetHelper.isVirtualHost(uri.getHost())) {
                 return null;
             }
 
-            String path = uri.getPath();
-            if (path == null || path.isEmpty() || "/".equals(path)) {
-                path = "/index.html";
-            }
-            while (path.startsWith("/")) {
-                path = path.substring(1);
-            }
-            if (path.contains("..")) {
+            String path = WebAssetHelper.normalizeAssetPath(uri.getPath());
+            if (path == null) {
                 return notFound();
             }
 
             String assetPath = "www/" + path;
             try {
                 InputStream stream = assets.open(assetPath);
-                String mimeType = resolveMimeType(path);
+                String mimeType = WebAssetHelper.resolveMimeType(path);
                 Map<String, String> headers = new HashMap<>();
                 headers.put("Access-Control-Allow-Origin", "*");
                 headers.put("Cache-Control", "no-store");
@@ -198,7 +192,7 @@ public class MainActivity extends Activity {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();
-            if (uri != null && VIRTUAL_HOST.equalsIgnoreCase(uri.getHost())) {
+            if (uri != null && WebAssetHelper.isVirtualHost(uri.getHost())) {
                 return false;
             }
             return true;
@@ -213,19 +207,6 @@ public class MainActivity extends Activity {
                 new HashMap<>(),
                 new ByteArrayInputStream("Not found".getBytes(StandardCharsets.UTF_8))
             );
-        }
-
-        private static String resolveMimeType(String path) {
-            String lower = path.toLowerCase(Locale.ROOT);
-            if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
-            if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript";
-            if (lower.endsWith(".css")) return "text/css";
-            if (lower.endsWith(".json")) return "application/json";
-            if (lower.endsWith(".svg")) return "image/svg+xml";
-            if (lower.endsWith(".png")) return "image/png";
-            if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-            if (lower.endsWith(".ico")) return "image/x-icon";
-            return "application/octet-stream";
         }
     }
 }

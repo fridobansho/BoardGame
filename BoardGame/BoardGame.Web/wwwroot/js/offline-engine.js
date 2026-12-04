@@ -2056,6 +2056,7 @@ export class OfflineSessionManager {
     const s = this.sessions.get(id);
     if (!s) return null;
     if (this._checkTimerExpiredInternal(s)) {
+      this._onSessionFinished(s);
       this._saveSessions();
     }
     return this.toDto(s);
@@ -2223,15 +2224,22 @@ export class OfflineSessionManager {
     }
 
     if (s.mode === 'vs-ai') {
-      let target;
-      if (s.undoStack.length >= 2) {
-        s.undoStack.pop();
-        target = s.undoStack.pop();
-        if (s.moveHistory.length > 1) s.moveHistory.pop();
-        if (s.moveHistory.length > 1) s.moveHistory.pop();
-      } else {
-        target = s.undoStack.pop();
-        if (s.moveHistory.length > 1) s.moveHistory.pop();
+      let target = null;
+      let poppedCount = 0;
+      while (s.undoStack.length > 0) {
+        const candidate = s.undoStack.pop();
+        poppedCount++;
+        if (candidate.currentTurnIndex === 0) {
+          target = candidate;
+          break;
+        }
+      }
+      if (!target) {
+        return { success: false, error: 'No moves to undo.', session: this.toDto(s) };
+      }
+      while (poppedCount > 0 && s.moveHistory.length > 1) {
+        s.moveHistory.pop();
+        poppedCount--;
       }
       this._restoreSnapshot(s, target);
     } else {
@@ -2299,6 +2307,8 @@ export class OfflineSessionManager {
       while (s.status === 'InProgress' && s.currentTurnIndex === 1 && guard++ < 20) {
         this._executeAiMove(s, 1);
       }
+      // Opening AI moves before the human's first move should not be undoable
+      s.undoStack = [];
     }
     s.updatedAt = new Date().toISOString();
   }

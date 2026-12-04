@@ -19,6 +19,13 @@ import { renderSimpleQR } from './qr.js';
 import { getStats, saveStats, unlockTrophy, recordGameResult as recordStatsResult, renderStatsUI as renderStatsPanel } from './stats.js';
 import { createBoardRenderer } from './renderers.js?v=3';
 import { offlineEngine } from './offline-engine.js';
+import {
+  normalizeServerBase,
+  shouldForceOffline as checkForceOffline,
+  isOfflineSession,
+  buildApiUrl,
+  readJsonResponse
+} from './client-utils.js';
 
 // ============================================================================
 // BoardGame Web Client
@@ -54,27 +61,16 @@ import { offlineEngine } from './offline-engine.js';
       ? (window.AndroidBridge.getServerUrl() || '')
       : '');
 
-  function isEmbeddedOfflineHost() {
-    return window.location.protocol === 'file:' || window.location.hostname === 'appassets.androidplatform.net';
-  }
-
   function getEffectiveServerBase() {
-    return (clientServerUrl || '').trim().replace(/\/+$/, '');
+    return normalizeServerBase(clientServerUrl);
   }
 
   function shouldForceOffline() {
-    if (clientConnMode === 'offline') return true;
-    if (isEmbeddedOfflineHost() && !getEffectiveServerBase()) return true;
-    return false;
-  }
-
-  function isOfflineSession(s) {
-    return Boolean(s && (s.isOffline || (s.id && String(s.id).startsWith('offline-'))));
+    return checkForceOffline(clientConnMode, clientServerUrl);
   }
 
   function apiUrl(path) {
-    const base = getEffectiveServerBase();
-    return base ? `${base}${path}` : path;
+    return buildApiUrl(path, clientServerUrl);
   }
 
   async function fetchApi(path, options = {}, timeoutMs = 3000) {
@@ -88,19 +84,6 @@ import { offlineEngine } from './offline-engine.js';
       return res;
     } finally {
       if (timer) clearTimeout(timer);
-    }
-  }
-
-  async function readJsonResponse(res) {
-    const ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
-    const text = await res.text();
-    if (!ct.includes('application/json') && text.trim().startsWith('<')) {
-      throw new Error('Static host or non-API response');
-    }
-    try {
-      return text ? JSON.parse(text) : null;
-    } catch (_) {
-      throw new Error('Invalid JSON response from server');
     }
   }
 
