@@ -250,3 +250,13 @@ paket-files/
 # JetBrains Rider
 .idea/
 *.sln.iml
+
+# Offline Web & Native Android Build Artifacts
+dist/
+BoardGame.Android/.gradle/
+BoardGame.Android/build/
+BoardGame.Android/app/build/
+BoardGame.Android/app/src/main/assets/www/
+*.apk
+*.idsig
+

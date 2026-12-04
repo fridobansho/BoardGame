@@ -1,7 +1,32 @@
-const CACHE_NAME = 'boardgame-v2';
+const CACHE_NAME = 'boardgame-v3';
+
+const PRECACHE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icon.svg',
+  './css/style.css',
+  './css/themes.css',
+  './css/layout.css',
+  './css/modals.css',
+  './css/games.css',
+  './js/app.js',
+  './js/game-registry.js',
+  './js/renderers.js',
+  './js/audio-fx.js',
+  './js/stats.js',
+  './js/qr.js',
+  './js/offline-engine.js',
+  './js/offline-dictionaries.js'
+];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .catch(() => {})
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -28,10 +53,10 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((cached) => {
+      .catch(() => caches.match(event.request, { ignoreSearch: true }).then((cached) => {
         if (cached) return cached;
         if (event.request.mode === 'navigate') {
-          return caches.match('/');
+          return caches.match('./index.html', { ignoreSearch: true }) || caches.match('./');
         }
         return undefined;
       }))

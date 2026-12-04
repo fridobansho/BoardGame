@@ -18,6 +18,7 @@ import { initAudio, playSoundEffect, triggerHaptic, startConfetti as runConfetti
 import { renderSimpleQR } from './qr.js';
 import { getStats, saveStats, unlockTrophy, recordGameResult as recordStatsResult, renderStatsUI as renderStatsPanel } from './stats.js';
 import { createBoardRenderer } from './renderers.js?v=3';
+import { offlineEngine } from './offline-engine.js';
 
 // ============================================================================
 // BoardGame Web Client
@@ -47,6 +48,61 @@ import { createBoardRenderer } from './renderers.js?v=3';
   let clientDefaultDiff = localStorage.getItem('bg_default_diff') || 'smart';
   let clientDefaultSize = localStorage.getItem('bg_default_size') || 'standard';
   let clientDefaultTimer = Number(localStorage.getItem('bg_default_timer') || 0);
+  let clientConnMode = localStorage.getItem('bg_conn_mode') || 'auto';
+  let clientServerUrl = localStorage.getItem('bg_server_url') ||
+    ((typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.getServerUrl === 'function')
+      ? (window.AndroidBridge.getServerUrl() || '')
+      : '');
+
+  function isEmbeddedOfflineHost() {
+    return window.location.protocol === 'file:' || window.location.hostname === 'appassets.androidplatform.net';
+  }
+
+  function getEffectiveServerBase() {
+    return (clientServerUrl || '').trim().replace(/\/+$/, '');
+  }
+
+  function shouldForceOffline() {
+    if (clientConnMode === 'offline') return true;
+    if (isEmbeddedOfflineHost() && !getEffectiveServerBase()) return true;
+    return false;
+  }
+
+  function isOfflineSession(s) {
+    return Boolean(s && (s.isOffline || (s.id && String(s.id).startsWith('offline-'))));
+  }
+
+  function apiUrl(path) {
+    const base = getEffectiveServerBase();
+    return base ? `${base}${path}` : path;
+  }
+
+  async function fetchApi(path, options = {}, timeoutMs = 3000) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(apiUrl(path), {
+        ...options,
+        signal: controller ? controller.signal : undefined
+      });
+      return res;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function readJsonResponse(res) {
+    const ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+    const text = await res.text();
+    if (!ct.includes('application/json') && text.trim().startsWith('<')) {
+      throw new Error('Static host or non-API response');
+    }
+    try {
+      return text ? JSON.parse(text) : null;
+    } catch (_) {
+      throw new Error('Invalid JSON response from server');
+    }
+  }
 
   // Selected config in modal
   let selectedGame = clientFavGame;
@@ -148,6 +204,7 @@ import { createBoardRenderer } from './renderers.js?v=3';
   const btnCloseSettings = document.getElementById('btn-close-settings');
   const btnOpenSettingsMenu = document.getElementById('btn-open-settings-menu');
   const settingPlayerName = document.getElementById('setting-player-name');
+  const settingServerUrl = document.getElementById('setting-server-url');
   const btnSaveSettings = document.getElementById('btn-save-settings');
 
   const btnShare = document.getElementById('btn-share');
@@ -342,7 +399,8 @@ import { createBoardRenderer } from './renderers.js?v=3';
       player2Rack: s.player2Rack || s.Player2Rack || [],
       tileBagCount: Number(s.tileBagCount !== undefined ? s.tileBagCount : (s.TileBagCount || 0)),
       bonusGrid: s.bonusGrid || s.BonusGrid || null,
-      variant: (s.variant || s.Variant || 'standard').toLowerCase()
+      variant: (s.variant || s.Variant || 'standard').toLowerCase(),
+      isOffline: Boolean(s.isOffline || (s.id && String(s.id).startsWith('offline-')) || (s.Id && String(s.Id).startsWith('offline-')))
     };
   }
 
@@ -740,8 +798,12 @@ import { createBoardRenderer } from './renderers.js?v=3';
 
   async function sendQuickChat(text) {
     if (!currentSession || !text) return;
+    if (isOfflineSession(currentSession)) {
+      showSpeechBubble(text, clientPlayerName || 'Player');
+      return;
+    }
     try {
-      await fetch(`/api/session/${currentSession.id}/chat`, {
+      await fetchApi(`/api/session/${currentSession.id}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -750,7 +812,7 @@ import { createBoardRenderer } from './renderers.js?v=3';
         })
       });
     } catch (e) {
-      console.warn('Chat send failed:', e);
+      showSpeechBubble(text, clientPlayerName || 'Player');
     }
   }
 
@@ -774,9 +836,9 @@ import { createBoardRenderer } from './renderers.js?v=3';
   }
 
   async function sendPrediction(playerIndex) {
-    if (!currentSession) return;
+    if (!currentSession || isOfflineSession(currentSession)) return;
     try {
-      const res = await fetch(`/api/session/${currentSession.id}/predict`, {
+      const res = await fetchApi(`/api/session/${currentSession.id}/predict`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -853,10 +915,15 @@ import { createBoardRenderer } from './renderers.js?v=3';
         clearInterval(timerInterval);
         timerInterval = null;
         playSound('warning');
-        fetch(`/api/session/${session.id}`)
-          .then(r => r.ok ? r.json() : null)
-          .then(s => { if (s) onSessionUpdated(s); })
-          .catch(() => {});
+        if (isOfflineSession(session)) {
+          const updated = offlineEngine.checkTimerExpired(session.id);
+          if (updated) onSessionUpdated(updated);
+        } else {
+          fetchApi(`/api/session/${session.id}`)
+            .then(r => r.ok ? r.json() : null)
+            .then(s => { if (s) onSessionUpdated(s); })
+            .catch(() => {});
+        }
       }
     }, 250);
   }
@@ -1089,6 +1156,12 @@ import { createBoardRenderer } from './renderers.js?v=3';
     document.querySelectorAll('#group-setting-timer .pill-btn').forEach(btn => {
       btn.classList.toggle('active', String(btn.dataset.timer || '0') === String(clientDefaultTimer));
     });
+    document.querySelectorAll('#group-setting-conn-mode .pill-btn').forEach(btn => {
+      btn.classList.toggle('active', (btn.dataset.conn || 'auto') === clientConnMode);
+    });
+    if (settingServerUrl) {
+      settingServerUrl.value = clientServerUrl || '';
+    }
 
     renderStatsUI();
     syncAllResponsiveSelects();
@@ -1217,6 +1290,34 @@ import { createBoardRenderer } from './renderers.js?v=3';
       document.querySelectorAll('#group-turn-timer .pill-btn').forEach(btn => {
         btn.classList.toggle('active', Number(btn.dataset.timer || 0) === t);
       });
+    }
+
+    const prevConnMode = clientConnMode;
+    const prevServerUrl = clientServerUrl;
+    const activeConnBtn = document.querySelector('#group-setting-conn-mode .pill-btn.active');
+    if (activeConnBtn) {
+      clientConnMode = activeConnBtn.dataset.conn || 'auto';
+      localStorage.setItem('bg_conn_mode', clientConnMode);
+    }
+    if (settingServerUrl) {
+      let cleanUrl = settingServerUrl.value.trim().replace(/\/+$/, '');
+      if (cleanUrl && !/^https?:\/\//i.test(cleanUrl)) {
+        cleanUrl = `http://${cleanUrl}`;
+      }
+      clientServerUrl = cleanUrl;
+      localStorage.setItem('bg_server_url', clientServerUrl);
+      if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.setServerUrl === 'function') {
+        try { window.AndroidBridge.setServerUrl(clientServerUrl); } catch (_) { }
+      }
+    }
+    if (prevConnMode !== clientConnMode || prevServerUrl !== clientServerUrl) {
+      if (shouldForceOffline()) {
+        if (playerSseSource) { playerSseSource.close(); playerSseSource = null; }
+        if (sseSource) { sseSource.close(); sseSource = null; }
+        setConnectionStatus('offline');
+      } else {
+        connectPlayerStream(clientPlayerName);
+      }
     }
 
     updateVariantPills(selectedGame);
@@ -1414,13 +1515,45 @@ import { createBoardRenderer } from './renderers.js?v=3';
     return true;
   }
 
+  function startOfflineSession(game, mode, diff, p1, p2, isPublic, customWidth, customHeight, timerSeconds, variant, notifyFallback = false) {
+    if (sseSource) {
+      sseSource.close();
+      sseSource = null;
+    }
+    if (mode === 'room') {
+      showSpeechBubble('Server offline — starting local Pass & Play match!', 'Offline');
+    } else if (notifyFallback) {
+      showSpeechBubble('Server unreachable — switched to Offline Local Engine.', 'Offline');
+    }
+    const data = offlineEngine.createSession({
+      gameType: game,
+      mode: mode,
+      aiDifficulty: diff,
+      player1Name: p1,
+      player2Name: p2,
+      isPublic: Boolean(isPublic),
+      customWidth: customWidth ? Number(customWidth) : null,
+      customHeight: customHeight ? Number(customHeight) : null,
+      timerSeconds: Number(timerSeconds || 0),
+      variant: variant || 'standard'
+    });
+    playerToken = data.playerToken;
+    try { localStorage.setItem('bg_player_token', playerToken); } catch (_) { }
+    setConnectionStatus('offline');
+    onSessionUpdated(data.session);
+  }
+
   // Create new session
   async function createSession(game, mode, diff, p1, p2, isPublic = true, customWidth = null, customHeight = null, timerSeconds = 0, variant = selectedVariant) {
     isSpectator = false;
     hasVotedPrediction = false;
     returnToLive();
+    if (shouldForceOffline()) {
+      startOfflineSession(game, mode, diff, p1, p2, isPublic, customWidth, customHeight, timerSeconds, variant, false);
+      return;
+    }
     try {
-      const res = await fetch('/api/session/new', {
+      const res = await fetchApi('/api/session/new', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1437,10 +1570,7 @@ import { createBoardRenderer } from './renderers.js?v=3';
         })
       });
 
-      const text = await res.text();
-      let data = null;
-      try { data = text ? JSON.parse(text) : null; } catch (_) { }
-
+      const data = await readJsonResponse(res);
       if (!res.ok || !data) throw new Error((data && data.error) || 'Failed to create session');
 
       playerToken = data.playerToken || data.PlayerToken;
@@ -1449,32 +1579,26 @@ import { createBoardRenderer } from './renderers.js?v=3';
       onSessionUpdated(sessionObj);
       connectStream(sessionObj.id || sessionObj.Id);
     } catch (e) {
-      console.warn('Network session create failed, using local session:', e);
-      const fallback = normalizeSession({
-        gameType: game,
-        mode: mode,
-        player1Name: p1 || 'Player 1',
-        player2Name: p2 || 'Player 2',
-        width: customWidth,
-        height: customHeight,
-        timerSeconds: timerSeconds,
-        variant: variant || 'standard'
-      });
-      onSessionUpdated(fallback);
+      console.warn('Server unreachable, switching to offline local engine:', e);
+      startOfflineSession(game, mode, diff, p1, p2, isPublic, customWidth, customHeight, timerSeconds, variant, true);
     }
   }
 
   // Fetch available public Wi-Fi games
   async function fetchAvailableRooms() {
     if (!lobbyRoomList) return;
+    if (shouldForceOffline()) {
+      lobbyRoomList.innerHTML = '<div class="lobby-empty">Offline mode is active.<br><small style="color:var(--text-dim);display:inline-block;margin-top:4px;">Switch to Auto mode (and set LAN Server URL on Android/static web) in ⚙️ Settings to browse Wi-Fi rooms.</small></div>';
+      return;
+    }
     lobbyRoomList.innerHTML = '<div class="lobby-empty">Searching for games on local Wi-Fi...</div>';
     try {
-      const res = await fetch('/api/rooms');
+      const res = await fetchApi('/api/rooms', {}, 2500);
       if (!res.ok) throw new Error('Failed to fetch rooms');
-      const rooms = await res.json();
+      const rooms = await readJsonResponse(res);
       renderRoomList(rooms);
     } catch (e) {
-      lobbyRoomList.innerHTML = '<div class="lobby-empty">Could not load available games. You can enter a code below.</div>';
+      lobbyRoomList.innerHTML = '<div class="lobby-empty">Server is offline or unreachable.<br><small style="color:var(--text-dim);display:inline-block;margin-top:4px;">Start a local Pass &amp; Play, vs AI, or Solo game, or configure your LAN Server URL in ⚙️ Settings.</small></div>';
     }
   }
 
@@ -1560,14 +1684,16 @@ import { createBoardRenderer } from './renderers.js?v=3';
   // Spectate session live
   async function spectateSession(sessionId) {
     if (!sessionId) return;
+    if (shouldForceOffline()) {
+      alert('Spectating live rooms requires an active server connection. Check ⚙️ Settings.');
+      return;
+    }
     try {
-      const res = await fetch(`/api/session/${sessionId}`);
-      const text = await res.text();
-      let data = null;
-      try { data = text ? JSON.parse(text) : null; } catch (_) { }
+      const res = await fetchApi(`/api/session/${sessionId}`);
+      const data = await readJsonResponse(res);
 
       if (!res.ok || !data) {
-        alert('Could not spectate session: ' + ((data && data.error) || text || 'Session not found'));
+        alert('Could not spectate session: ' + ((data && data.error) || 'Session not found'));
         return;
       }
 
@@ -1577,7 +1703,7 @@ import { createBoardRenderer } from './renderers.js?v=3';
       onSessionUpdated(data);
       connectStream(data.id || data.Id || sessionId);
     } catch (e) {
-      alert('Network error connecting to session: ' + e.message);
+      alert('Could not reach server to spectate: ' + e.message);
     }
   }
 
@@ -1587,10 +1713,14 @@ import { createBoardRenderer } from './renderers.js?v=3';
       alert('Please enter a room code.');
       return;
     }
+    if (shouldForceOffline()) {
+      alert('Joining Wi-Fi rooms requires an active server connection. Switch to Auto mode in ⚙️ Settings.');
+      return;
+    }
     const cleanCode = code.trim().toUpperCase();
 
     try {
-      const res = await fetch('/api/room/join', {
+      const res = await fetchApi('/api/room/join', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1599,12 +1729,10 @@ import { createBoardRenderer } from './renderers.js?v=3';
         })
       });
 
-      const text = await res.text();
-      let data = null;
-      try { data = text ? JSON.parse(text) : null; } catch (_) { }
+      const data = await readJsonResponse(res);
 
       if (!res.ok) {
-        const errorMsg = (data && data.error) ? data.error : (text || `Error joining room (HTTP ${res.status})`);
+        const errorMsg = (data && data.error) ? data.error : (`Error joining room (HTTP ${res.status})`);
         alert('Could not join room:\n' + errorMsg);
         return;
       }
@@ -1621,7 +1749,7 @@ import { createBoardRenderer } from './renderers.js?v=3';
       onSessionUpdated(sessionObj);
       connectStream(sessionObj.id || sessionObj.Id);
     } catch (e) {
-      alert('Network error joining room: ' + e.message);
+      alert('Could not reach server to join room: ' + e.message);
     }
   }
 
@@ -1629,7 +1757,13 @@ import { createBoardRenderer } from './renderers.js?v=3';
   function setConnectionStatus(status) {
     if (!connectionPill) return;
     connectionPill.className = 'connection-pill ' + status;
-    connectionPill.title = status === 'connected' ? 'Connection: Live' : (status === 'reconnecting' ? 'Reconnecting to game...' : 'Disconnected');
+    const titles = {
+      connected: 'Connection: Live Server',
+      reconnecting: 'Reconnecting to server...',
+      offline: 'Offline Play (Local Engine)',
+      disconnected: 'Disconnected'
+    };
+    connectionPill.title = titles[status] || 'Disconnected';
   }
 
   // Floating reactions
@@ -1652,8 +1786,9 @@ import { createBoardRenderer } from './renderers.js?v=3';
     if (!currentSession || !emoji) return;
     triggerHaptic(10);
     showFloatingEmoji(emoji);
+    if (isOfflineSession(currentSession)) return;
     try {
-      await fetch(`/api/session/${currentSession.id}/reaction`, {
+      await fetchApi(`/api/session/${currentSession.id}/reaction`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ emoji: emoji })
@@ -1664,8 +1799,18 @@ import { createBoardRenderer } from './renderers.js?v=3';
   // Undo move
   async function undoMove() {
     if (!currentSession || !currentSession.canUndo || isSpectator) return;
+    if (isOfflineSession(currentSession)) {
+      const res = offlineEngine.undo(currentSession.id);
+      if (res.success && res.session) {
+        lastGameOverKey = null;
+        playSound('tap');
+        triggerHaptic(20);
+        onSessionUpdated(res.session);
+      }
+      return;
+    }
     try {
-      const res = await fetch(`/api/session/${currentSession.id}/undo`, {
+      const res = await fetchApi(`/api/session/${currentSession.id}/undo`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ playerToken: playerToken })
@@ -1684,8 +1829,18 @@ import { createBoardRenderer } from './renderers.js?v=3';
   // Reset match series
   async function resetSeries() {
     if (!currentSession) return;
+    if (isOfflineSession(currentSession)) {
+      const res = offlineEngine.resetSeries(currentSession.id);
+      if (res.success && res.session) {
+        lastGameOverKey = null;
+        playSound('tap');
+        onSessionUpdated(res.session);
+        modalMenu.classList.add('hidden');
+      }
+      return;
+    }
     try {
-      const res = await fetch(`/api/session/${currentSession.id}/reset-series`, { method: 'POST' });
+      const res = await fetchApi(`/api/session/${currentSession.id}/reset-series`, { method: 'POST' });
       if (res.ok) {
         lastGameOverKey = null;
         playSound('tap');
@@ -1699,11 +1854,11 @@ import { createBoardRenderer } from './renderers.js?v=3';
 
   // Sync active session by player name (shared state across devices with same name)
   async function syncSessionByPlayerName(playerName) {
-    if (!playerName || !playerName.trim()) return false;
+    if (!playerName || !playerName.trim() || shouldForceOffline()) return false;
     try {
-      const res = await fetch(`/api/player/session?name=${encodeURIComponent(playerName.trim())}`);
+      const res = await fetchApi(`/api/player/session?name=${encodeURIComponent(playerName.trim())}`, {}, 2000);
       if (!res.ok) return false;
-      const data = await res.json();
+      const data = await readJsonResponse(res);
       if (data && data.found && data.session) {
         const sessionObj = data.session;
         const newId = sessionObj.id || sessionObj.Id;
@@ -1729,9 +1884,9 @@ import { createBoardRenderer } from './renderers.js?v=3';
       playerSseSource.close();
       playerSseSource = null;
     }
-    if (!playerName || !playerName.trim()) return;
+    if (!playerName || !playerName.trim() || shouldForceOffline()) return;
     try {
-      const url = `/api/player/stream?name=${encodeURIComponent(playerName.trim())}`;
+      const url = apiUrl(`/api/player/stream?name=${encodeURIComponent(playerName.trim())}`);
       playerSseSource = new EventSource(url);
       playerSseSource.addEventListener('session', function (event) {
         try {
@@ -1758,14 +1913,18 @@ import { createBoardRenderer } from './renderers.js?v=3';
 
   // Connect Server-Sent Events stream for live real-time sync
   function connectStream(sessionId) {
-    if (!sessionId) return;
+    if (!sessionId || String(sessionId).startsWith('offline-')) {
+      if (sseSource) { sseSource.close(); sseSource = null; }
+      setConnectionStatus('offline');
+      return;
+    }
     if (sseSource) {
       sseSource.close();
       sseSource = null;
     }
     setConnectionStatus('reconnecting');
     try {
-      const url = `/api/session/${sessionId}/stream?spectator=${Boolean(isSpectator)}`;
+      const url = apiUrl(`/api/session/${sessionId}/stream?spectator=${Boolean(isSpectator)}`);
       sseSource = new EventSource(url);
       sseSource.onopen = function () {
         setConnectionStatus('connected');
@@ -1814,8 +1973,24 @@ import { createBoardRenderer } from './renderers.js?v=3';
     initAudio();
     triggerHaptic(15);
 
+    if (isOfflineSession(currentSession)) {
+      try {
+        const res = offlineEngine.makeMove(currentSession.id, payload);
+        if (!res.success) {
+          triggerHaptic([30, 50, 30]);
+          if (res.error) showSpeechBubble(res.error, 'Rules');
+          if (currentSession) renderBoard(currentSession);
+          return;
+        }
+        if (res.session) onSessionUpdated(res.session);
+      } finally {
+        moveInFlight = false;
+      }
+      return;
+    }
+
     try {
-      const res = await fetch(`/api/session/${currentSession.id}/move`, {
+      const res = await fetchApi(`/api/session/${currentSession.id}/move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -1835,6 +2010,7 @@ import { createBoardRenderer } from './renderers.js?v=3';
       if (sessionObj) onSessionUpdated(sessionObj);
     } catch (e) {
       if (currentSession) {
+        showSpeechBubble('Lost connection to server. Start a New Game to switch to Offline mode.', 'Network');
         renderBoard(currentSession);
       }
     } finally {
@@ -1883,8 +2059,18 @@ import { createBoardRenderer } from './renderers.js?v=3';
   // Reset current session
   async function resetSession(isRematch = false) {
     if (!currentSession || isSpectator) return;
+    if (isOfflineSession(currentSession)) {
+      const res = offlineEngine.reset(currentSession.id, Boolean(isRematch));
+      if (res.success && res.session) {
+        lastGameOverKey = null;
+        wordleCurrentGuess = '';
+        onSessionUpdated(res.session);
+        gameOverModal.classList.add('hidden');
+      }
+      return;
+    }
     try {
-      const res = await fetch(`/api/session/${currentSession.id}/reset`, {
+      const res = await fetchApi(`/api/session/${currentSession.id}/reset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isRematch: Boolean(isRematch) })
@@ -1904,8 +2090,17 @@ import { createBoardRenderer } from './renderers.js?v=3';
   async function stepAiExhibition(sessionId) {
     if (!sessionId || aiExhibitionInFlight) return;
     aiExhibitionInFlight = true;
+    if (String(sessionId).startsWith('offline-') || isOfflineSession(currentSession)) {
+      try {
+        const res = offlineEngine.stepAiMove(sessionId);
+        if (res.success && res.session) onSessionUpdated(res.session);
+      } finally {
+        aiExhibitionInFlight = false;
+      }
+      return;
+    }
     try {
-      const res = await fetch(`/api/session/${sessionId}/ai-step`, { method: 'POST' });
+      const res = await fetchApi(`/api/session/${sessionId}/ai-step`, { method: 'POST' });
       if (res.ok) {
         const data = await res.json();
         const sessionObj = data.session || data.Session;
@@ -1938,6 +2133,10 @@ import { createBoardRenderer } from './renderers.js?v=3';
   function onSessionUpdated(rawSession) {
     const session = normalizeSession(rawSession);
     if (!session) return;
+
+    if (isOfflineSession(session)) {
+      setConnectionStatus('offline');
+    }
 
     if (currentSession && currentSession.id === session.id && currentSession.gameNumber === session.gameNumber) {
       if ((currentSession.status === 'Finished' || currentSession.status === 'Draw') &&
@@ -1989,9 +2188,12 @@ import { createBoardRenderer } from './renderers.js?v=3';
     const vOpt = vOpts.find(v => v.id === session.variant);
     const vLabel = vOpt ? vOpt.label : session.variant;
     const baseMode = modeNames[session.mode] || session.mode;
-    const modeLabel = (session.variant && session.variant !== 'standard')
+    let modeLabel = (session.variant && session.variant !== 'standard')
       ? `${baseMode} • ${vLabel}`
       : baseMode;
+    if (isOfflineSession(session)) {
+      modeLabel = `${modeLabel} • Offline`;
+    }
     if (isSpectator) {
       modeBadge.textContent = `👀 Spectating (${modeLabel})`;
     } else {
@@ -2282,15 +2484,17 @@ import { createBoardRenderer } from './renderers.js?v=3';
     let cachedShareBaseOrigin = null;
 
     async function resolveShareBaseOrigin() {
+      const configuredBase = getEffectiveServerBase();
+      if (configuredBase) return configuredBase;
       if (cachedShareBaseOrigin) return cachedShareBaseOrigin;
-      let origin = window.location.origin;
+      let origin = isEmbeddedOfflineHost() ? 'http://localhost:5000' : window.location.origin;
       const host = window.location.hostname;
       if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') {
         try {
-          const infoRes = await fetch('/api/info');
+          const infoRes = await fetchApi('/api/info', {}, 2000);
           if (infoRes.ok) {
-            const info = await infoRes.json();
-            const ips = info.localIps || info.LocalIps;
+            const info = await readJsonResponse(infoRes);
+            const ips = info && (info.localIps || info.LocalIps);
             if (ips && ips.length > 0) {
               const port = window.location.port ? `:${window.location.port}` : '';
               origin = `${window.location.protocol}//${ips[0]}${port}`;
@@ -2402,6 +2606,12 @@ import { createBoardRenderer } from './renderers.js?v=3';
 
     btnCopyUrl.addEventListener('click', async () => {
       const url = shareUrlText.textContent;
+      if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.shareText === 'function') {
+        try {
+          window.AndroidBridge.shareText('BoardGame Link', url);
+          return;
+        } catch (e) { }
+      }
       try {
         await navigator.clipboard.writeText(url);
         copyFeedback.classList.remove('hidden');
@@ -2554,8 +2764,8 @@ import { createBoardRenderer } from './renderers.js?v=3';
       });
     });
 
-    // Settings Variant, AI Difficulty, Board Size & Turn Timer pills
-    ['#group-setting-variant', '#group-setting-diff', '#group-setting-size', '#group-setting-timer'].forEach(sel => {
+    // Settings Variant, AI Difficulty, Board Size, Turn Timer & Connection Mode pills
+    ['#group-setting-variant', '#group-setting-diff', '#group-setting-size', '#group-setting-timer', '#group-setting-conn-mode'].forEach(sel => {
       const grp = document.querySelector(sel);
       if (!grp) return;
       grp.querySelectorAll('.pill-btn').forEach(btn => {
@@ -2893,18 +3103,32 @@ import { createBoardRenderer } from './renderers.js?v=3';
 
   async function fetchLeaderboard() {
     if (!leaderboardList) return;
+    const renderOfflineLeaderboard = () => {
+      const data = offlineEngine.getLeaderboard(lbFilterGame, lbFilterMode);
+      if (lbDailyDate && data.dailyDate) {
+        lbDailyDate.textContent = `Offline Daily Puzzle • ${data.dailyDate}`;
+      }
+      renderLeaderboardEntries(data.entries || [], data.standings || []);
+    };
+
+    if (shouldForceOffline() || isOfflineSession(currentSession)) {
+      renderOfflineLeaderboard();
+      return;
+    }
+
     leaderboardList.innerHTML = '<div class="lobby-empty">Loading leaderboard...</div>';
     try {
       const params = new URLSearchParams({ gameType: lbFilterGame, mode: lbFilterMode });
-      const res = await fetch(`/api/leaderboard?${params.toString()}`);
+      const res = await fetchApi(`/api/leaderboard?${params.toString()}`, {}, 2500);
       if (!res.ok) throw new Error('Failed to load');
-      const data = await res.json();
+      const data = await readJsonResponse(res);
+      if (!data) throw new Error('Invalid leaderboard payload');
       if (lbDailyDate && data.dailyDate) {
         lbDailyDate.textContent = `Daily Puzzle • ${data.dailyDate}`;
       }
       renderLeaderboardEntries(data.entries || [], data.standings || []);
     } catch (e) {
-      leaderboardList.innerHTML = '<div class="lobby-empty">Could not load leaderboard right now.</div>';
+      renderOfflineLeaderboard();
     }
   }
 
@@ -2961,6 +3185,20 @@ import { createBoardRenderer } from './renderers.js?v=3';
     });
   }
 
+  // Native Android back button handler (returns true if consumed by closing a modal/replay)
+  window.handleAndroidBackButton = function () {
+    const openModal = document.querySelector('.modal:not(.hidden)');
+    if (openModal) {
+      openModal.classList.add('hidden');
+      return true;
+    }
+    if (replayIndex !== null) {
+      returnToLive();
+      return true;
+    }
+    return false;
+  };
+
   // App Initialization
   async function init() {
     applyTheme(clientTheme, clientBoardTheme, clientPieceTheme);
@@ -3006,25 +3244,46 @@ import { createBoardRenderer } from './renderers.js?v=3';
       if (!resumed) {
         const savedId = localStorage.getItem('bg_session_id');
         if (savedId) {
-          try {
-            const res = await fetch(`/api/session/${savedId}`);
-            if (res.ok) {
-              const data = await res.json();
-              isSpectator = localStorage.getItem('bg_is_spectator') === 'true';
-              playerToken = localStorage.getItem('bg_player_token') || playerToken;
-              onSessionUpdated(data);
-              connectStream(data.id || data.Id || savedId);
+          if (String(savedId).startsWith('offline-') || shouldForceOffline()) {
+            const offlineSaved = offlineEngine.getSession(savedId);
+            if (offlineSaved) {
+              isSpectator = false;
+              setConnectionStatus('offline');
+              onSessionUpdated(offlineSaved);
               resumed = true;
             }
-          } catch (e) { }
+          } else {
+            try {
+              const res = await fetchApi(`/api/session/${savedId}`, {}, 2500);
+              if (res.ok) {
+                const data = await readJsonResponse(res);
+                if (data) {
+                  isSpectator = localStorage.getItem('bg_is_spectator') === 'true';
+                  playerToken = localStorage.getItem('bg_player_token') || playerToken;
+                  onSessionUpdated(data);
+                  connectStream(data.id || data.Id || savedId);
+                  resumed = true;
+                }
+              }
+            } catch (e) { }
+            if (!resumed) {
+              const offlineSaved = offlineEngine.getSession(savedId);
+              if (offlineSaved) {
+                isSpectator = false;
+                setConnectionStatus('offline');
+                onSessionUpdated(offlineSaved);
+                resumed = true;
+              }
+            }
+          }
         }
       }
 
       if (!resumed) {
-        if (clientDefaultRole === 'spectate') {
+        if (clientDefaultRole === 'spectate' && !shouldForceOffline()) {
           // Open Wi-Fi lobby directly when client prefers spectating by default
           await createSession(clientFavGame, 'pass-and-play', selectedDiff, clientPlayerName, 'Player 2', true, selectedGridWidth, selectedGridHeight, selectedTimerSeconds, selectedVariant);
-          openLobby();
+          if (btnOpenLobby) btnOpenLobby.click();
         } else {
           // Start favorite game in default play mode
           const defaultP2 = selectedMode === 'vs-ai' ? null : (selectedMode === 'daily' ? 'Daily Challenge' : (selectedMode === 'solo' ? 'Solo' : (selectedMode === 'ai-vs-ai' ? 'AI Bot 2' : 'Player 2')));

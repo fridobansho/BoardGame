@@ -1122,4 +1122,60 @@ public class GameSessionShould
             if (System.IO.File.Exists(tempDb)) System.IO.File.Delete(tempDb);
         }
     }
+
+    [Test]
+    public void ServeOfflineEngineAndPwaAssets()
+    {
+        string dir = System.AppContext.BaseDirectory;
+        string wwwroot = null;
+        while (dir != null)
+        {
+            string candidate = System.IO.Path.Combine(dir, "BoardGame.Web", "wwwroot");
+            if (System.IO.Directory.Exists(candidate))
+            {
+                wwwroot = candidate;
+                break;
+            }
+            string nested = System.IO.Path.Combine(dir, "BoardGame", "BoardGame.Web", "wwwroot");
+            if (System.IO.Directory.Exists(nested))
+            {
+                wwwroot = nested;
+                break;
+            }
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        }
+
+        wwwroot.ShouldNotBeNull();
+        string offlineEnginePath = System.IO.Path.Combine(wwwroot, "js", "offline-engine.js");
+        string offlineDictPath = System.IO.Path.Combine(wwwroot, "js", "offline-dictionaries.js");
+        string swPath = System.IO.Path.Combine(wwwroot, "sw.js");
+        string indexPath = System.IO.Path.Combine(wwwroot, "index.html");
+
+        System.IO.File.Exists(offlineEnginePath).ShouldBeTrue();
+        System.IO.File.Exists(offlineDictPath).ShouldBeTrue();
+        System.IO.File.Exists(swPath).ShouldBeTrue();
+        System.IO.File.Exists(indexPath).ShouldBeTrue();
+
+        string swContent = System.IO.File.ReadAllText(swPath);
+        swContent.ShouldContain("offline-engine.js");
+        swContent.ShouldContain("offline-dictionaries.js");
+        swContent.ShouldContain("ignoreSearch: true");
+
+        string dictContent = System.IO.File.ReadAllText(offlineDictPath);
+        dictContent.ShouldContain("CRANE");
+        dictContent.ShouldContain("ABOUT");
+
+        string indexContent = System.IO.File.ReadAllText(indexPath);
+        indexContent.ShouldContain("./js/app.js");
+        indexContent.ShouldContain("./css/style.css");
+        indexContent.ShouldContain("group-setting-conn-mode");
+
+        // Verify C# daily Wordle matches offline JS daily Wordle for 2026-12-04 UTC
+        var dailyWordle = WordleLogic.CreateDaily(new System.DateTime(2026, 12, 4, 0, 0, 0, System.DateTimeKind.Utc));
+        var dummyBoard = new Board(WordleLogic.WordLength, WordleLogic.MaxGuesses);
+        dailyWordle.MapPieces(new[] { new WebHumanPlayer("P1"), new WebHumanPlayer("P2") });
+        dailyWordle.InitializeBoard(dummyBoard);
+        dailyWordle.SecretWord.ShouldBe("ALONE");
+    }
 }
+

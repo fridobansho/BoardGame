@@ -139,6 +139,15 @@ export function playSoundEffect(name, soundEnabled, pack = 'arcade') {
 }
 
 export function triggerHaptic(duration = 20) {
+  if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.vibrate === 'function') {
+    try {
+      const ms = Array.isArray(duration)
+        ? Number(duration[0] || 20)
+        : Number(duration || 20);
+      window.AndroidBridge.vibrate(Math.max(1, ms));
+      return;
+    } catch (e) { }
+  }
   if (navigator.vibrate) {
     try { navigator.vibrate(duration); } catch (e) { }
   }

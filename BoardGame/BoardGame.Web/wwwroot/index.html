@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>BoardGame • Mobile & Local Play</title>
-  <link rel="manifest" href="/manifest.json">
-  <link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="stylesheet" href="/css/style.css?v=23">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./css/style.css?v=24">
 </head>
 <body>
   <div class="app-container">
@@ -777,6 +777,23 @@
           <small class="setting-hint">Synthesized Web Audio style for drops, moves, and chimes.</small>
         </div>
 
+        <!-- 8b. Offline Play & Server Connection -->
+        <div class="form-section">
+          <label class="section-label">Connection &amp; Offline Mode</label>
+          <div class="pill-group two-col" id="group-setting-conn-mode" style="margin-bottom: 10px;">
+            <button class="pill-btn active" data-conn="auto" type="button">
+              <span class="pill-icon">📡</span>
+              <span>Auto (Server + Offline)</span>
+            </button>
+            <button class="pill-btn" data-conn="offline" type="button">
+              <span class="pill-icon">✈️</span>
+              <span>Offline Only (Local)</span>
+            </button>
+          </div>
+          <input type="url" id="setting-server-url" placeholder="Optional LAN Server (e.g. http://192.168.1.50:5000)" class="setting-input" autocomplete="off" autocapitalize="none" spellcheck="false">
+          <small class="setting-hint">Automatically plays locally using the built-in offline engine whenever your server is off. Enter your LAN server URL to join Wi-Fi Rooms from Android or static web.</small>
+        </div>
+
         <!-- 9. Lifetime Stats & Trophies -->
         <div class="form-section">
           <div class="stats-header-row">
@@ -862,10 +879,10 @@
     </div>
   </div>
 
-  <script type="module" src="/js/app.js?v=28"></script>
+  <script type="module" src="./js/app.js?v=29"></script>
   <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    if ('serviceWorker' in navigator && window.location.protocol !== 'file:' && window.location.hostname !== 'appassets.androidplatform.net') {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
   </script>
 </body>

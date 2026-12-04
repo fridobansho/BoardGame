@@ -73,6 +73,38 @@ systemctl --user stop boardgame-web.service
 
 ---
 
+## ✈️ Offline Web Version (Play When Server Is Off)
+
+All 11 games, variants, Casual & Master AI opponents, undo/replay history, and local leaderboards run completely client-side in JavaScript ([`offline-engine.js`](BoardGame/BoardGame.Web/wwwroot/js/offline-engine.js)) whenever the backend server is unavailable:
+
+- **Automatic PWA Offline Mode**: Visit the web app once while your server is running to cache all assets via [`sw.js`](BoardGame/BoardGame.Web/wwwroot/sw.js). When you stop the server later, reopening the app automatically switches to the local offline engine (indicated by the sky-blue status dot).
+- **Manual Toggle & LAN URL**: Open **⚙️ Settings → Connection & Offline Mode** to switch between **Auto (Server + Offline)** and **Offline Only (Local)**, or point an offline/static client at your LAN server URL.
+- **Standalone Static Bundle**: Export a zero-backend static bundle (`dist/web-offline/` + `dist/boardgame-web-offline.tar.gz`) suitable for local file/static HTTP servers or GitHub Pages:
+  ```bash
+  ./build-offline-web.sh
+  python3 -m http.server 8090 -d dist/web-offline
+  ```
+
+---
+
+## 🤖 Native Android Client (`BoardGame.Android`)
+
+Play every game natively on Android offline by default, with optional LAN Wi-Fi Room connectivity when your server is turned on:
+
+- **Build the APK**:
+  ```bash
+  ./build-android.sh
+  ```
+  This syncs the offline web suite into `BoardGame.Android/app/src/main/assets/www/`, compiles `MainActivity.java` against Android SDK 35, and packages a signed APK at `dist/BoardGame-Android.apk`.
+- **Install on Device**:
+  ```bash
+  adb install -r dist/BoardGame-Android.apk
+  ```
+  *(Or copy `dist/BoardGame-Android.apk` to your phone and open it to install.)*
+- **Native Features**: Hardware-accelerated local HTTPS asset hosting (`https://appassets.androidplatform.net/`), native Android vibration haptics, back-button modal navigation, native Android share sheet, and **LAN Server URL** persistence in **⚙️ Settings** for joining live Wi-Fi Rooms.
+
+---
+
 ## 🖥️ Terminal TUI Automated Demo
 
 Run the animated in-place terminal demo:
@@ -84,7 +116,9 @@ Run the animated in-place terminal demo:
 
 ## 🧪 Testing
 
-Run the full unit test suite (220 tests):
+Run the full C# unit test suite and Node.js offline engine verification suite:
 ```bash
 dotnet test BoardGame/BoardGame.Tests/BoardGame.Tests.csproj --no-restore
+node BoardGame/BoardGame.Tests/verify-offline-engine.mjs
 ```
+
