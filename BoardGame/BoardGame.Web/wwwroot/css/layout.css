@@ -739,10 +739,17 @@ html, body {
   padding: 0 20px;
   font-size: 0.95rem;
   font-weight: 600;
+  text-decoration: none;
   border-radius: var(--radius-md);
   border: none;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.btn.disabled,
+.btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
 }
 
 .btn:active {

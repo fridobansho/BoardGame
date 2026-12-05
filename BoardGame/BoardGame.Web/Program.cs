@@ -491,6 +491,31 @@ app.MapGet("/api/session/{id}/stream", async (string id, HttpContext context, Se
     }
 });
 
+static string? ResolveAndroidApkPath(string contentRootPath)
+{
+    var candidates = new[]
+    {
+        Path.Combine(contentRootPath, "..", "..", "dist", "BoardGame-Android.apk"),
+        Path.Combine(contentRootPath, "..", "dist", "BoardGame-Android.apk"),
+        Path.Combine(contentRootPath, "dist", "BoardGame-Android.apk"),
+        Path.Combine(Directory.GetCurrentDirectory(), "dist", "BoardGame-Android.apk"),
+        Path.Combine(AppContext.BaseDirectory, "dist", "BoardGame-Android.apk"),
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "dist", "BoardGame-Android.apk"),
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "dist", "BoardGame-Android.apk")
+    };
+
+    foreach (var candidate in candidates)
+    {
+        var fullPath = Path.GetFullPath(candidate);
+        if (File.Exists(fullPath))
+        {
+            return fullPath;
+        }
+    }
+
+    return null;
+}
+
 // Network / Local IP info endpoint
 app.MapGet("/api/info", () =>
 {
@@ -507,11 +532,31 @@ app.MapGet("/api/info", () =>
     }
     catch { }
 
+    var apkPath = ResolveAndroidApkPath(app.Environment.ContentRootPath);
+    long? apkSizeBytes = apkPath != null ? new FileInfo(apkPath).Length : null;
+
     return Results.Ok(new
     {
         hostName = Environment.MachineName,
-        localIps = ips
+        localIps = ips,
+        androidApkAvailable = apkPath != null,
+        androidApkSizeBytes = apkSizeBytes
     });
+});
+
+app.MapGet("/api/android/apk", () =>
+{
+    var apkPath = ResolveAndroidApkPath(app.Environment.ContentRootPath);
+    if (apkPath == null)
+    {
+        return Results.NotFound(new { error = "Android APK is not available on this server." });
+    }
+
+    return Results.File(
+        apkPath,
+        contentType: "application/vnd.android.package-archive",
+        fileDownloadName: "BoardGame-Android.apk"
+    );
 });
 
 app.MapFallbackToFile("index.html");

@@ -26,6 +26,30 @@ export function buildApiUrl(path, serverUrl) {
   return base ? `${base}${path}` : path;
 }
 
+export function isAndroidBrowser(
+  nav = (typeof navigator !== 'undefined' ? navigator : null),
+  win = (typeof window !== 'undefined' ? window : null)
+) {
+  if (win && win.AndroidBridge && typeof win.AndroidBridge.isNativeAndroid === 'function') {
+    try {
+      if (win.AndroidBridge.isNativeAndroid()) return false;
+    } catch (_) { }
+  }
+  if (!nav) return false;
+  if (nav.userAgentData && typeof nav.userAgentData.platform === 'string') {
+    if (nav.userAgentData.platform.toLowerCase() === 'android') return true;
+  }
+  return /Android/i.test(nav.userAgent || '');
+}
+
+export function formatBytes(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export async function readJsonResponse(res) {
   const ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
   const text = await res.text();

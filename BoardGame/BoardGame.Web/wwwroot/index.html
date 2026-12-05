@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./css/style.css?v=24">
+  <link rel="stylesheet" href="./css/style.css?v=25">
 </head>
 <body>
   <div class="app-container">
@@ -794,6 +794,13 @@
           <small class="setting-hint">Automatically plays locally using the built-in offline engine whenever your server is off. Enter your LAN server URL to join Wi-Fi Rooms from Android or static web.</small>
         </div>
 
+        <!-- 8c. Android App Download (visible on Android browsers) -->
+        <div class="form-section hidden" id="section-android-apk">
+          <label class="section-label">Android App (APK)</label>
+          <a id="btn-download-apk" class="btn btn-secondary btn-block" href="/api/android/apk" download="BoardGame-Android.apk">📱 Download Android APK</a>
+          <small class="setting-hint" id="android-apk-hint">Install BoardGame natively on your Android device for full-screen &amp; offline play.</small>
+        </div>
+
         <!-- 9. Lifetime Stats & Trophies -->
         <div class="form-section">
           <div class="stats-header-row">
@@ -879,7 +886,7 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=30"></script>
+  <script type="module" src="./js/app.js?v=31"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol !== 'file:' && window.location.hostname !== 'appassets.androidplatform.net') {
       navigator.serviceWorker.register('./sw.js').catch(() => {});

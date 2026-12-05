@@ -6,6 +6,8 @@ import {
   shouldForceOffline,
   isOfflineSession,
   buildApiUrl,
+  isAndroidBrowser,
+  formatBytes,
   readJsonResponse
 } from '../../BoardGame.Web/wwwroot/js/client-utils.js';
 import {
@@ -60,6 +62,24 @@ test('client-utils: embedded offline host & shouldForceOffline detection', () =>
   assert.equal(isOfflineSession({ id: 'offline-123' }), true);
   assert.equal(isOfflineSession({ id: 'abc', isOffline: true }), true);
   assert.equal(isOfflineSession({ id: 'room-123' }), false);
+
+  // Android browser detection (shown on Android browsers, hidden on desktop/iOS and inside native Android WebView)
+  assert.equal(isAndroidBrowser({ userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36' }, {}), true);
+  assert.equal(isAndroidBrowser({ userAgent: 'Mozilla/5.0', userAgentData: { platform: 'Android' } }, {}), true);
+  assert.equal(isAndroidBrowser({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0.0.0' }, {}), false);
+  assert.equal(isAndroidBrowser({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' }, {}), false);
+  assert.equal(
+    isAndroidBrowser(
+      { userAgent: 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36' },
+      { AndroidBridge: { isNativeAndroid: () => true } }
+    ),
+    false
+  );
+
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(2048), '2.0 KB');
+  assert.equal(formatBytes(3 * 1024 * 1024 + 150 * 1024), '3.1 MB');
+  assert.equal(formatBytes(-1), '');
 });
 
 test('client-utils: readJsonResponse handles JSON, empty body, HTML fallback, and invalid JSON', async () => {

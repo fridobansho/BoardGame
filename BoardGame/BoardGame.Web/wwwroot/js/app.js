@@ -24,8 +24,10 @@ import {
   shouldForceOffline as checkForceOffline,
   isOfflineSession,
   buildApiUrl,
+  isAndroidBrowser,
+  formatBytes,
   readJsonResponse
-} from './client-utils.js';
+} from './client-utils.js?v=2';
 
 // ============================================================================
 // BoardGame Web Client
@@ -188,6 +190,9 @@ import {
   const btnOpenSettingsMenu = document.getElementById('btn-open-settings-menu');
   const settingPlayerName = document.getElementById('setting-player-name');
   const settingServerUrl = document.getElementById('setting-server-url');
+  const sectionAndroidApk = document.getElementById('section-android-apk');
+  const btnDownloadApk = document.getElementById('btn-download-apk');
+  const androidApkHint = document.getElementById('android-apk-hint');
   const btnSaveSettings = document.getElementById('btn-save-settings');
 
   const btnShare = document.getElementById('btn-share');
@@ -1146,10 +1151,64 @@ import {
       settingServerUrl.value = clientServerUrl || '';
     }
 
+    updateAndroidApkSection();
+
     renderStatsUI();
     syncAllResponsiveSelects();
 
     modalSettings.classList.remove('hidden');
+  }
+
+  async function updateAndroidApkSection() {
+    if (!sectionAndroidApk || !btnDownloadApk) return;
+    if (!isAndroidBrowser()) {
+      sectionAndroidApk.classList.add('hidden');
+      return;
+    }
+
+    sectionAndroidApk.classList.remove('hidden');
+    const apkUrl = apiUrl('/api/android/apk');
+    btnDownloadApk.href = apkUrl;
+    btnDownloadApk.setAttribute('download', 'BoardGame-Android.apk');
+
+    if (shouldForceOffline()) {
+      btnDownloadApk.classList.add('disabled');
+      btnDownloadApk.setAttribute('aria-disabled', 'true');
+      btnDownloadApk.textContent = '📱 Download Android APK';
+      if (androidApkHint) {
+        androidApkHint.textContent = 'Switch to Auto mode (and enter your LAN Server URL if needed) to download the APK.';
+      }
+      return;
+    }
+
+    btnDownloadApk.classList.remove('disabled');
+    btnDownloadApk.removeAttribute('aria-disabled');
+    btnDownloadApk.textContent = '📱 Download Android APK';
+    if (androidApkHint) {
+      androidApkHint.textContent = 'Install BoardGame natively on your Android device for full-screen & offline play.';
+    }
+
+    try {
+      const res = await fetchApi('/api/info', {}, 2000);
+      if (!res.ok) return;
+      const info = await readJsonResponse(res);
+      if (info && info.androidApkAvailable === false) {
+        btnDownloadApk.classList.add('disabled');
+        btnDownloadApk.setAttribute('aria-disabled', 'true');
+        if (androidApkHint) {
+          androidApkHint.textContent = 'Android APK is not built on this server yet.';
+        }
+      } else if (info && info.androidApkAvailable && info.androidApkSizeBytes) {
+        const sizeLabel = formatBytes(info.androidApkSizeBytes);
+        if (sizeLabel) {
+          btnDownloadApk.textContent = `📱 Download Android APK (${sizeLabel})`;
+        }
+      }
+    } catch (_) {
+      if (androidApkHint) {
+        androidApkHint.textContent = 'Server unreachable — check your connection or LAN Server URL to download the APK.';
+      }
+    }
   }
 
   function saveSettings() {
