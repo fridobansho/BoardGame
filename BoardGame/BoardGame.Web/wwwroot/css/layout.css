@@ -110,7 +110,7 @@ html, body {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 600px;
+  max-width: 100%;
   height: 100dvh;
   margin: 0 auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -329,7 +329,7 @@ html, body {
 
 .board-container {
   width: 100%;
-  max-width: 480px;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -341,7 +341,7 @@ html, body {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 440px;
+  max-width: min(92vw, max(280px, calc((100dvh - 270px) * 1.15)), 840px);
 }
 
 .c4-column-buttons {
@@ -431,7 +431,7 @@ html, body {
   grid-template-rows: repeat(3, 1fr);
   gap: 10px;
   width: 100%;
-  max-width: 360px;
+  max-width: min(90vw, max(260px, calc(100dvh - 250px)), 640px);
   aspect-ratio: 1 / 1;
   padding: 12px;
   background: var(--ttt-grid-bg);
@@ -498,7 +498,7 @@ html, body {
   grid-template-rows: repeat(4, 1fr);
   gap: 8px;
   width: 100%;
-  max-width: 420px;
+  max-width: min(92vw, max(280px, calc((100dvh - 250px) * 1.2)), 780px);
   padding: 14px;
   background: var(--chomp-grid-bg);
   border-radius: var(--radius-lg);
@@ -782,22 +782,10 @@ html, body {
   font-size: 0.85rem;
 }
 
-/* Tablet & Desktop Scaling */
+/* Tablet & Desktop Polish */
 @media (min-width: 640px) {
-  .app-container {
-    max-width: 960px;
-  }
-
   .board-viewport {
     padding: 12px 20px;
-  }
-
-  .board-container {
-    max-width: 780px;
-  }
-
-  .c4-wrapper {
-    max-width: min(92vw, max(280px, calc((100dvh - 280px) * 1.15)), 680px);
   }
 
   .c4-col-btn {
@@ -805,13 +793,11 @@ html, body {
   }
 
   .ttt-grid {
-    max-width: min(90vw, max(260px, calc(100dvh - 260px)), 560px);
     gap: 12px;
     padding: 16px;
   }
 
   .chomp-grid {
-    max-width: min(92vw, max(280px, calc((100dvh - 260px) * 1.2)), 660px);
     gap: 10px;
     padding: 18px;
   }
