@@ -187,6 +187,7 @@ html, body {
 .subtitle-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 2px;
 }
@@ -202,6 +203,7 @@ html, body {
   background: rgba(99, 102, 241, 0.2);
   color: #a5b4fc;
   border: 1px solid rgba(99, 102, 241, 0.4);
+  white-space: nowrap;
 }
 
 .series-score {
@@ -212,6 +214,7 @@ html, body {
   border: 1px solid var(--border-color);
   padding: 1px 7px;
   border-radius: var(--radius-full);
+  white-space: nowrap;
 }
 
 .header-right {
@@ -777,5 +780,40 @@ html, body {
   min-height: 36px;
   padding: 0 12px;
   font-size: 0.85rem;
+}
+
+/* Tablet & Desktop Scaling */
+@media (min-width: 640px) {
+  .app-container {
+    max-width: 960px;
+  }
+
+  .board-viewport {
+    padding: 12px 20px;
+  }
+
+  .board-container {
+    max-width: 780px;
+  }
+
+  .c4-wrapper {
+    max-width: min(92vw, max(280px, calc((100dvh - 280px) * 1.15)), 680px);
+  }
+
+  .c4-col-btn {
+    height: 44px;
+  }
+
+  .ttt-grid {
+    max-width: min(90vw, max(260px, calc(100dvh - 260px)), 560px);
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .chomp-grid {
+    max-width: min(92vw, max(280px, calc((100dvh - 260px) * 1.2)), 660px);
+    gap: 10px;
+    padding: 18px;
+  }
 }
 

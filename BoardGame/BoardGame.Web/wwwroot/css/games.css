@@ -1138,3 +1138,105 @@
   gap: 10px;
   margin-bottom: 8px;
 }
+
+/* Tablet & Desktop Board Scaling */
+@media (min-width: 640px) {
+  .gomoku-grid {
+    width: min(92vw, max(280px, calc(100dvh - 260px)), 700px);
+  }
+
+  .othello-grid {
+    width: min(92vw, max(280px, calc(100dvh - 260px)), 680px);
+    gap: 4px;
+    padding: 10px;
+  }
+
+  .nim-grid {
+    width: min(92vw, max(280px, calc(100dvh - 260px)), 620px);
+  }
+
+  .board-container.hex-mode {
+    max-width: 820px;
+  }
+
+  .hex-board-frame.hex-size-sm {
+    max-width: min(92vw, max(300px, calc((100dvh - 300px) * 1.35)), 560px);
+  }
+
+  .hex-board-frame.hex-size-md {
+    max-width: min(92vw, max(320px, calc((100dvh - 300px) * 1.35)), 680px);
+  }
+
+  .hex-board-frame.hex-size-lg {
+    max-width: min(92vw, max(340px, calc((100dvh - 300px) * 1.35)), 780px);
+  }
+
+  .checkers-grid {
+    width: min(92vw, max(280px, calc(100dvh - 290px)), 680px);
+  }
+
+  .scrabble-wrapper {
+    max-width: 720px;
+  }
+
+  .scrabble-grid {
+    width: min(94vw, max(280px, calc(100dvh - 360px)), 680px);
+  }
+
+  .scrabble-rack-tile {
+    width: 48px;
+    height: 52px;
+    font-size: 1.25rem;
+  }
+
+  .sudoku-wrapper {
+    max-width: 620px;
+  }
+
+  .sudoku-grid,
+  .sudoku-numpad {
+    width: min(92vw, max(280px, calc(100dvh - 350px)), 580px);
+  }
+
+  .sudoku-num-btn {
+    height: 52px;
+    font-size: 1.25rem;
+  }
+
+  .bt-grid {
+    width: min(92vw, max(280px, calc(100dvh - 260px)), 680px);
+  }
+
+  .mancala-board {
+    width: min(94vw, 720px);
+    padding: 18px;
+    gap: 14px;
+  }
+
+  .mancala-pit {
+    min-height: 80px;
+    font-size: 1.35rem;
+  }
+
+  .mancala-store-val {
+    font-size: 2rem;
+  }
+
+  .wordle-grid {
+    width: min(86vw, max(240px, calc((100dvh - 420px) * 0.8)), 380px);
+  }
+
+  .wordle-keyboard {
+    width: min(94vw, 560px);
+  }
+
+  .wordle-key {
+    height: 52px;
+    font-size: 1rem;
+  }
+
+  .ms-toolbar,
+  .ms-grid {
+    width: min(94vw, max(280px, calc(100dvh - 320px)), 640px);
+  }
+}
