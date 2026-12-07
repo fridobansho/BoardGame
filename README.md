@@ -3,9 +3,34 @@
 A multi-game board game engine written in C# / .NET 8, featuring terminal TUI demos and a mobile-friendly local web app with real-time multiplayer.
 
 ## Games Included
-- 🔴 **Connect Four**: 7×6 gravity grid with 4-in-a-row win detection.
-- ❌ **Tic-Tac-Toe**: 3×3 grid featuring minimax solver AI.
-- 🍫 **Chomp**: 5×4 chocolate bar game-theory puzzle with memoized solver. Top-left cell `(0, 0)` is poison!
+- 🔴 **Connect Four**: 7×6 gravity grid with 4-in-a-row win detection (`standard`, `connect5`, `misere`).
+- ❌ **Tic-Tac-Toe / Gomoku**: 3×3 Minimax solver or 15×15 Gomoku (`standard`, `gomoku`, `exact5`, `misere`).
+- 🍫 **Chomp / Nim**: 5×4 chocolate bar game-theory puzzle with memoized solver (`standard`, `normal`, `nim`, `nim_misere`).
+- ⚫ **Othello (Reversi)**: 8×8 disc-flipping strategy (`standard`, `reversed`).
+- ⬡ **Hex**: 7×7 connection strategy (`standard`, `misere`).
+- ♟️ **Checkers / Breakthrough**: 8×8 capture & promotion (`standard`, `casual`, `giveaway`, `breakthrough`, `breakthrough_misere`).
+- 🥣 **Mancala (Kalah)**: 6×2 pit sowing & capture (`standard`, `quick`, `misere`).
+- 🔤 **Scrabble**: 15×15 word placement with bonus squares & tile bag (`standard`, `blitz`, `double_bonus`).
+- 🔢 **Sudoku**: 9×9 deterministic Daily & Solo puzzles (`standard`, `easy_puzzle`, `hard_puzzle`).
+- 🟩 **Wordle**: 5-letter Daily & Solo word deduction (`standard`, `any_word`).
+- 💣 **Minesweeper**: First-click safe grid puzzle (`standard`, `easy_puzzle`, `hard_puzzle`).
+
+---
+
+## 📦 Using `BoardGame.Library`
+
+```csharp
+using BoardGame.Library.Implementations;
+using BoardGame.Library.Implementations.TicTacToe;
+using BoardGame.Library.Interfaces;
+
+var board = new Board(3, 3);
+var players = new IPlayer[] { new MinimaxPlayer("X"), new RandomAiPlayer("O") };
+var game = new Game(board, players, new TicTacToeLogic());
+var winners = new GameRunner(game).RunGame();
+```
+
+See [docs/architecture.md](docs/architecture.md) for interface details, [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines, and [LICENSE](LICENSE) (MIT).
 
 ---
 

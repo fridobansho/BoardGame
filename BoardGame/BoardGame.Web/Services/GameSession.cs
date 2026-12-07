@@ -1226,7 +1226,7 @@ public class GameSession
         NotifyChanged();
     }
 
-    public SessionStateDto ToDto()
+    public SessionStateDto ToDto(string? viewerToken = null)
     {
         lock (_lock)
         {
@@ -1258,6 +1258,22 @@ public class GameSession
             {
                 p1Rack = scrabble.GetRack(Players[0]).Select(c => c.ToString()).ToList();
                 p2Rack = scrabble.GetRack(Players[1]).Select(c => c.ToString()).ToList();
+                if (Mode == "room" && !string.IsNullOrEmpty(viewerToken))
+                {
+                    if (viewerToken == Player1Token)
+                    {
+                        p2Rack = null;
+                    }
+                    else if (viewerToken == Player2Token)
+                    {
+                        p1Rack = null;
+                    }
+                    else
+                    {
+                        p1Rack = null;
+                        p2Rack = null;
+                    }
+                }
                 currentPlayerRack = CurrentTurnIndex == 0 ? p1Rack : p2Rack;
                 tileBagCount = scrabble.TileBagCount;
                 bonusGrid = new string[Board.Height][];

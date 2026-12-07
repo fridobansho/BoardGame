@@ -205,7 +205,7 @@ public static class GameFactory
                 board = new Board(tttSize, tttSize);
                 gameLogic = new TicTacToeLogic
                 {
-                    TargetLength = (normVariant == "gomoku" && tttSize >= 5) ? 5 : 0,
+                    TargetLength = ((normVariant == "gomoku" || normVariant == "exact5") && tttSize >= 5) ? 5 : 0,
                     ExactTargetOnly = normVariant == "exact5",
                     IsMisere = normVariant == "misere"
                 };

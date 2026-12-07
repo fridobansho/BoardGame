@@ -22,7 +22,7 @@ namespace BoardGame.Library.Implementations
         {
             if (ReferenceEquals(null, other)) return false;
             if (ReferenceEquals(this, other)) return true;
-            if (other is PieceMove || other is SudokuMove || other is WordMove) return false;
+            if (other is Location && other.GetType() != GetType()) return false;
             return X == other.X && Y == other.Y;
         }
 

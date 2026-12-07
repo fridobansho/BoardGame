@@ -19,7 +19,17 @@ namespace BoardGame.Library.Implementations
 
         public ILocation GetMove(IBoard board)
         {
-            if (board == null) return new Location(0, 0);
+            if (board == null) throw new ArgumentNullException(nameof(board));
+
+            if (Logic is ILegalMoveProvider legalMoveProvider)
+            {
+                var legalMoves = legalMoveProvider.GetLegalMoves(board, this);
+                if (legalMoves.Count > 0)
+                {
+                    var chosen = legalMoves[_random.Next(legalMoves.Count)];
+                    if (chosen is ILocation loc) return loc;
+                }
+            }
 
             if (Logic is Scrabble.ScrabbleLogic sl)
             {

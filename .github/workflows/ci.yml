@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [ master, main ]
+  pull_request:
+    branches: [ master, main ]
+
+jobs:
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore & Build
+        run: dotnet build BoardGame/BoardGame.sln --configuration Release
+      - name: Test
+        run: dotnet test BoardGame/BoardGame.sln --configuration Release --no-build --verbosity normal
+      - name: Pack Library
+        run: dotnet pack BoardGame/BoardGame.Library/BoardGame.Library.csproj --configuration Release --no-build
+
+  web-and-js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Offline Engine Verification
+        run: node BoardGame/BoardGame.Tests/verify-offline-engine.mjs
+      - name: JS Unit Tests
+        run: node --test BoardGame/BoardGame.Tests/js/*.test.mjs
+      - name: Build Offline Static Bundle
+        run: ./build-offline-web.sh

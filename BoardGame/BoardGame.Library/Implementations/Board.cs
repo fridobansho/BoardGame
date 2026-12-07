@@ -18,6 +18,8 @@ namespace BoardGame.Library.Implementations
 
         public Board(int width, int height)
         {
+            if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width), width, "Board width must be positive.");
+            if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height), height, "Board height must be positive.");
             Width = width;
             Height = height;
             pieces = new IPiece[Width, Height];
@@ -50,8 +52,8 @@ namespace BoardGame.Library.Implementations
 
         private void ValidateBounds(int x, int y)
         {
-            if ((x > (Width - 1)) || (x < 0)) throw new ArgumentOutOfRangeException("x", x, "Specified argument was out of the range of valid values.");
-            if ((y > (Height - 1)) || (y < 0)) throw new ArgumentOutOfRangeException("y", y, "Specified argument was out of the range of valid values.");
+            if ((x > (Width - 1)) || (x < 0)) throw new ArgumentOutOfRangeException(nameof(x), x, "Specified argument was out of the range of valid values.");
+            if ((y > (Height - 1)) || (y < 0)) throw new ArgumentOutOfRangeException(nameof(y), y, "Specified argument was out of the range of valid values.");
         }
 
         public void PieceAt(ILocation location, IPiece piece)
@@ -62,6 +64,7 @@ namespace BoardGame.Library.Implementations
 
         public void PieceAt(int x, int y, IPiece piece)
         {
+            if (piece == null) throw new ArgumentNullException(nameof(piece));
             ValidateBounds(x, y);
             pieces[x, y] = piece;
         }

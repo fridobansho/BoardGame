@@ -108,11 +108,11 @@ app.MapGet("/api/leaderboard", (string? gameType, string? mode, SessionManager s
     });
 });
 
-app.MapGet("/api/session/{id}", (string id, SessionManager sm) =>
+app.MapGet("/api/session/{id}", (string id, string? playerToken, SessionManager sm) =>
 {
     var session = sm.GetSession(id);
     if (session == null) return Results.NotFound(new { error = "Session not found" });
-    return Results.Ok(session.ToDto());
+    return Results.Ok(session.ToDto(playerToken));
 });
 
 app.MapPost("/api/session/{id}/move", (string id, MoveRequest req, SessionManager sm) =>
@@ -132,10 +132,10 @@ app.MapPost("/api/session/{id}/move", (string id, MoveRequest req, SessionManage
     );
     if (!success)
     {
-        return Results.BadRequest(new { error, session = session.ToDto() });
+        return Results.BadRequest(new { error, session = session.ToDto(req.PlayerToken) });
     }
 
-    return Results.Ok(new { success = true, session = session.ToDto() });
+    return Results.Ok(new { success = true, session = session.ToDto(req.PlayerToken) });
 });
 
 app.MapPost("/api/session/{id}/ai-step", (string id, SessionManager sm) =>
@@ -178,10 +178,10 @@ app.MapPost("/api/session/{id}/undo", (string id, UndoRequest? req, SessionManag
     var (success, error) = session.Undo(req?.PlayerToken);
     if (!success)
     {
-        return Results.BadRequest(new { error, session = session.ToDto() });
+        return Results.BadRequest(new { error, session = session.ToDto(req?.PlayerToken) });
     }
 
-    return Results.Ok(new { success = true, session = session.ToDto() });
+    return Results.Ok(new { success = true, session = session.ToDto(req?.PlayerToken) });
 });
 
 app.MapPost("/api/session/{id}/reaction", (string id, ReactionRequest req, SessionManager sm) =>
