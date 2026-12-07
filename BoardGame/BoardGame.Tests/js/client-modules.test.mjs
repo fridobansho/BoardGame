@@ -108,9 +108,9 @@ test('client-utils: readJsonResponse handles JSON, empty body, HTML fallback, an
   await assert.rejects(() => readJsonResponse(badJsonRes), /Invalid JSON response/);
 });
 
-test('game-registry: invariants for all 11 games, mode gating, and aliases', () => {
+test('game-registry: invariants for all 12 games, mode gating, and aliases', () => {
   const games = Object.values(GAME_REGISTRY);
-  assert.equal(games.length, 11);
+  assert.equal(games.length, 12);
 
   const seenAliases = new Set();
   for (const g of games) {
@@ -134,7 +134,7 @@ test('game-registry: invariants for all 11 games, mode gating, and aliases', () 
     assert.equal(supportsSoloMode(puzzle), true);
     assert.equal(supportsAiVsAiMode(puzzle), false);
   }
-  for (const h2h of ['connect4', 'tictactoe', 'hex', 'chomp', 'othello', 'checkers', 'mancala', 'scrabble']) {
+  for (const h2h of ['connect4', 'tictactoe', 'hex', 'chomp', 'othello', 'checkers', 'mancala', 'scrabble', 'snakesandladders']) {
     assert.equal(supportsDailyMode(h2h), false);
     assert.equal(supportsSoloMode(h2h), false);
   }

@@ -359,9 +359,17 @@ export class OfflineSessionManager {
     this._saveSnapshot(s);
     this._applyPreparedMove(s, s.currentTurnIndex, res.move);
     s.moveCount++;
-    s.lastMoveText = res.moveText;
-    s.lastMoveX = res.isWordPass ? null : res.actualX;
-    s.lastMoveY = res.isWordPass ? null : res.actualY;
+    const plugin = getGamePlugin(s.gameType);
+    if (typeof plugin.engine.getPostMoveInfo === 'function') {
+      const post = plugin.engine.getPostMoveInfo(s, s.currentTurnIndex);
+      s.lastMoveText = post.moveText ?? res.moveText;
+      s.lastMoveX = post.x !== undefined ? post.x : (res.isWordPass ? null : res.actualX);
+      s.lastMoveY = post.y !== undefined ? post.y : (res.isWordPass ? null : res.actualY);
+    } else {
+      s.lastMoveText = res.moveText;
+      s.lastMoveX = res.isWordPass ? null : res.actualX;
+      s.lastMoveY = res.isWordPass ? null : res.actualY;
+    }
 
     s.moveHistory.push({
       moveNumber: s.moveCount,
@@ -698,16 +706,23 @@ export class OfflineSessionManager {
     this._saveSnapshot(s);
     this._applyPreparedMove(s, playerIndex, aiMove);
     s.moveCount++;
-    s.lastMoveText = moveText;
-    s.lastMoveX = aiX;
-    s.lastMoveY = aiY;
+    if (typeof plugin.engine.getPostMoveInfo === 'function') {
+      const post = plugin.engine.getPostMoveInfo(s, playerIndex);
+      s.lastMoveText = post.moveText ?? moveText;
+      s.lastMoveX = post.x !== undefined ? post.x : aiX;
+      s.lastMoveY = post.y !== undefined ? post.y : aiY;
+    } else {
+      s.lastMoveText = moveText;
+      s.lastMoveX = aiX;
+      s.lastMoveY = aiY;
+    }
     s.moveHistory.push({
       moveNumber: s.moveCount,
       playerName: aiName,
-      x: aiX,
-      y: aiY,
+      x: s.lastMoveX,
+      y: s.lastMoveY,
       grid: cloneGrid(s.grid),
-      lastMoveText: moveText
+      lastMoveText: s.lastMoveText
     });
 
     this._checkGameState(s);

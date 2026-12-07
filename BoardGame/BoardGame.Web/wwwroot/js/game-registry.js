@@ -13,6 +13,7 @@ import scrabble from './games/scrabble.js';
 import sudoku from './games/sudoku.js';
 import wordle from './games/wordle.js';
 import minesweeper from './games/minesweeper.js';
+import snakesandladders from './games/snakesandladders.js';
 
 const BUILTIN_PLUGINS = [
   connect4,
@@ -25,7 +26,8 @@ const BUILTIN_PLUGINS = [
   scrabble,
   sudoku,
   wordle,
-  minesweeper
+  minesweeper,
+  snakesandladders
 ];
 
 export const GAME_PLUGINS = Object.fromEntries(BUILTIN_PLUGINS.map(p => [p.meta.id, p]));

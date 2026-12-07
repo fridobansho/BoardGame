@@ -27,6 +27,9 @@ namespace BoardGame.Tests.Implementations
         [TestCase("checkers", "breakthrough")]
         [TestCase("mancala", "standard")]
         [TestCase("scrabble", "blitz")]
+        [TestCase("snakesandladders", "standard")]
+        [TestCase("snakesandladders", "bounce")]
+        [TestCase("snakesandladders", "roll6")]
         public void CompleteRandomizedAiVsAiPlayoutWithoutExceptions(string gameType, string variant)
         {
             var (_, _, board, logic) = GameFactory.CreateGame(gameType, "vs-ai", "easy", variant);

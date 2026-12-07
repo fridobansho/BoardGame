@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./css/style.css?v=28">
+  <link rel="stylesheet" href="./css/style.css?v=29">
 </head>
 <body>
   <div class="app-container">
@@ -198,6 +198,10 @@
             <span class="pill-icon">🧩</span>
             <span>Word &amp; Puzzles</span>
           </button>
+          <button class="pill-btn" data-category="race" type="button">
+            <span class="pill-icon">🎲</span>
+            <span>Race &amp; Dice</span>
+          </button>
         </div>
 
         <!-- Game Selection -->
@@ -246,6 +250,10 @@
           <button class="pill-btn" data-game="minesweeper" data-category="puzzles">
             <span class="pill-icon">💣</span>
             <span>Minesweeper</span>
+          </button>
+          <button class="pill-btn" data-game="snakesandladders" data-category="race">
+            <span class="pill-icon">🐍</span>
+            <span>Snakes &amp; Ladders</span>
           </button>
         </div>
 
@@ -563,6 +571,10 @@
               <span class="pill-icon">🧩</span>
               <span>Word &amp; Puzzles</span>
             </button>
+            <button class="pill-btn" data-category="race" type="button">
+              <span class="pill-icon">🎲</span>
+              <span>Race &amp; Dice</span>
+            </button>
           </div>
           <div class="pill-group" id="group-setting-fav">
             <button class="pill-btn active" data-fav="connect4" data-category="alignment">
@@ -608,6 +620,10 @@
             <button class="pill-btn" data-fav="minesweeper" data-category="puzzles">
               <span class="pill-icon">💣</span>
               <span>Minesweeper</span>
+            </button>
+            <button class="pill-btn" data-fav="snakesandladders" data-category="race">
+              <span class="pill-icon">🐍</span>
+              <span>Snakes &amp; Ladders</span>
             </button>
           </div>
           <small class="setting-hint">Game loaded on startup or quick play.</small>
@@ -863,6 +879,7 @@
           <button class="pill-btn" data-lb-game="scrabble" data-lb-mode="all">🔤 Scrabble</button>
           <button class="pill-btn" data-lb-game="checkers" data-lb-mode="all">👑 Checkers</button>
           <button class="pill-btn" data-lb-game="mancala" data-lb-mode="all">🫘 Mancala</button>
+          <button class="pill-btn" data-lb-game="snakesandladders" data-lb-mode="all">🐍 Snakes &amp; Ladders</button>
           <button class="pill-btn" data-lb-game="connect4" data-lb-mode="all">🔴 Connect 4</button>
           <button class="pill-btn" data-lb-game="tictactoe" data-lb-mode="all">❌ Tic-Tac-Toe &amp; Gomoku</button>
           <button class="pill-btn" data-lb-game="othello" data-lb-mode="all">⚪ Othello</button>
@@ -886,7 +903,7 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=32"></script>
+  <script type="module" src="./js/app.js?v=33"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol !== 'file:' && window.location.hostname !== 'appassets.androidplatform.net') {
       navigator.serviceWorker.register('./sw.js').catch(() => {});

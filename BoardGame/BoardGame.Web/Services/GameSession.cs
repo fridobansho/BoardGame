@@ -558,9 +558,19 @@ public class GameSession
 
         ApplyMoveToLogic(currentPlayer, move);
         MoveCount++;
-        LastMoveText = moveText;
-        LastMoveX = actualX;
-        LastMoveY = actualY;
+        if (GameLogic is IPostMoveInfoProvider postInfo)
+        {
+            LastMoveText = postInfo.GetLastMoveText(currentPlayer);
+            var (px, py) = postInfo.GetLastMoveCoords(currentPlayer);
+            LastMoveX = px;
+            LastMoveY = py;
+        }
+        else
+        {
+            LastMoveText = moveText;
+            LastMoveX = actualX;
+            LastMoveY = actualY;
+        }
 
         MoveHistory.Add(new MoveStepDto(
             MoveNumber: MoveCount,
@@ -710,9 +720,19 @@ public class GameSession
 
         ApplyMoveToLogic(aiPlayer, move);
         MoveCount++;
-        LastMoveText = moveText;
-        LastMoveX = aiX;
-        LastMoveY = aiY;
+        if (GameLogic is IPostMoveInfoProvider postInfo)
+        {
+            LastMoveText = postInfo.GetLastMoveText(aiPlayer);
+            var (px, py) = postInfo.GetLastMoveCoords(aiPlayer);
+            LastMoveX = px;
+            LastMoveY = py;
+        }
+        else
+        {
+            LastMoveText = moveText;
+            LastMoveX = aiX;
+            LastMoveY = aiY;
+        }
 
         MoveHistory.Add(new MoveStepDto(
             MoveNumber: MoveCount,

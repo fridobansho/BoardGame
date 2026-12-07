@@ -16,10 +16,10 @@ namespace BoardGame.Tests.Implementations
     public class GamePluginRegistryShould
     {
         [Test]
-        public void RegisterAllElevenBuiltInPlugins()
+        public void RegisterAllBuiltInPlugins()
         {
             var plugins = GamePluginRegistry.Default.GetAllPlugins();
-            plugins.Count.ShouldBe(11);
+            plugins.Count.ShouldBe(12);
         }
 
         [Test]

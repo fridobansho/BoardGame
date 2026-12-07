@@ -1,0 +1,54 @@
+namespace BoardGame.Library.Implementations.SnakesAndLadders
+{
+    using System.Collections.Generic;
+    using Interfaces;
+
+    /// <summary>Plugin definition for Snakes &amp; Ladders.</summary>
+    public sealed class SnakesAndLaddersPlugin : GamePluginBase
+    {
+        public override string GameType => "snakesandladders";
+        public override string DisplayName => "Snakes & Ladders";
+
+        public override IReadOnlyList<GameAlias> Aliases { get; } = new[]
+        {
+            new GameAlias("snakes"),
+            new GameAlias("chutes")
+        };
+
+        public override IReadOnlyList<GameVariantDefinition> Variants { get; } = new[]
+        {
+            new GameVariantDefinition("standard", "Classic", "Roll 1-6 to race to 100. Exact roll required to finish."),
+            new GameVariantDefinition("bounce", "Bounce-Back", "Overshooting 100 bounces your token backward."),
+            new GameVariantDefinition("roll6", "Roll-6 Extra Turn", "Rolling a 6 grants an immediate bonus roll!")
+        };
+
+        public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
+        {
+            string normVariant = options.Variant is "bounce" or "roll6" ? options.Variant : "standard";
+            return (normVariant, new Board(SnakesAndLaddersLogic.BoardSize, SnakesAndLaddersLogic.BoardSize), new SnakesAndLaddersLogic
+            {
+                Variant = normVariant
+            });
+        }
+
+        public override bool TryParseMove(
+            GameMoveInput input,
+            IBoard board,
+            IPlayer player,
+            IGameLogic logic,
+            out ParsedMoveResult result,
+            out string error)
+        {
+            if (!base.TryParseMove(input, board, player, logic, out var baseResult, out error))
+            {
+                result = null;
+                return false;
+            }
+
+            result = baseResult with { MoveText = $"{player.Name} rolled the dice" };
+            return true;
+        }
+
+        public override string GetInvalidMoveMessage(string variant) => "Game is already over or move is out of bounds.";
+    }
+}

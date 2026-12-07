@@ -14,6 +14,7 @@ namespace BoardGame.Library.Implementations
     using Minesweeper;
     using Othello;
     using Scrabble;
+    using SnakesAndLadders;
     using Sudoku;
     using TicTacToe;
     using Wordle;
@@ -42,6 +43,7 @@ namespace BoardGame.Library.Implementations
             registry.Register(new MancalaPlugin());
             registry.Register(new WordlePlugin());
             registry.Register(new MinesweeperPlugin());
+            registry.Register(new SnakesAndLaddersPlugin());
             return registry;
         }
 
