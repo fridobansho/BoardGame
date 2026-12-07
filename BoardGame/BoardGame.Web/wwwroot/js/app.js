@@ -2872,7 +2872,62 @@ import {
       }
     });
 
+    // Menu modal tab switching
+    const menuTabsEl = document.getElementById('menu-tabs');
+    function setActiveMenuTab(tabId) {
+      const tab = tabId || 'game';
+      if (menuTabsEl) {
+        menuTabsEl.querySelectorAll('[data-menu-tab]').forEach(btn => {
+          const active = btn.dataset.menuTab === tab;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+      }
+      document.querySelectorAll('#modal-menu .menu-tab-panel').forEach(panel => {
+        panel.classList.toggle('hidden', panel.dataset.menuPanel !== tab);
+      });
+      syncAllResponsiveSelects();
+    }
+    if (menuTabsEl) {
+      menuTabsEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-menu-tab]');
+        if (!btn) return;
+        setActiveMenuTab(btn.dataset.menuTab);
+        playSound('tap');
+      });
+      setActiveMenuTab('game');
+    }
+
     // Settings modal events
+    const settingsTabsEl = document.getElementById('settings-tabs');
+    function setActiveSettingsTab(tabId) {
+      const tab = tabId || 'profile';
+      if (settingsTabsEl) {
+        settingsTabsEl.querySelectorAll('[data-settings-tab]').forEach(btn => {
+          const active = btn.dataset.settingsTab === tab;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+      }
+      document.querySelectorAll('#modal-settings .settings-tab-panel').forEach(panel => {
+        const p = panel.dataset.settingsPanel;
+        const visible = p === tab ||
+          (tab === 'profile' && p === 'profile-audio') ||
+          (tab === 'gameplay' && p === 'gameplay-cont');
+        panel.classList.toggle('hidden', !visible);
+      });
+      syncAllResponsiveSelects();
+    }
+    if (settingsTabsEl) {
+      settingsTabsEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-settings-tab]');
+        if (!btn) return;
+        setActiveSettingsTab(btn.dataset.settingsTab);
+        playSound('tap');
+      });
+      setActiveSettingsTab('profile');
+    }
+
     if (btnSettings) {
       btnSettings.addEventListener('click', () => openSettingsModal());
     }

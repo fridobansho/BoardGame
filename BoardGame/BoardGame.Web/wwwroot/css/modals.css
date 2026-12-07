@@ -1038,3 +1038,15 @@
   flex-shrink: 0;
 }
 
+.settings-tabs {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.settings-tabs .tab-btn {
+  flex: 1 1 auto;
+  min-width: fit-content;
+  white-space: nowrap;
+}
+

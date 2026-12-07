@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./css/style.css?v=32">
+  <link rel="stylesheet" href="./css/style.css?v=33">
 </head>
 <body>
   <div class="app-container">
@@ -183,6 +183,13 @@
       </div>
 
       <div class="modal-body">
+        <div class="room-action-tabs settings-tabs" id="menu-tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-menu-tab="game" role="tab" aria-selected="true">🎲 Game</button>
+          <button type="button" class="tab-btn" data-menu-tab="options" role="tab" aria-selected="false">⚙️ Options</button>
+          <button type="button" class="tab-btn" data-menu-tab="players" role="tab" aria-selected="false">👥 Players</button>
+        </div>
+
+        <div class="menu-tab-panel" data-menu-panel="game">
         <!-- Game Category Selection -->
         <label class="section-label">Game Category</label>
         <div class="pill-group" id="group-game-category"></div>
@@ -219,7 +226,9 @@
             <span>Daily Puzzle</span>
           </button>
         </div>
+        </div>
 
+        <div class="menu-tab-panel hidden" data-menu-panel="options">
         <!-- Game Variant / Alternative Rules -->
         <div id="sec-variant" class="form-section">
           <label class="section-label">Game Variant &amp; Rules</label>
@@ -301,7 +310,9 @@
             </button>
           </div>
         </div>
+        </div>
 
+        <div class="menu-tab-panel hidden" data-menu-panel="players">
         <!-- Player Names -->
         <div class="form-section">
           <label class="section-label">Player Names</label>
@@ -316,6 +327,7 @@
           <button id="btn-share-shortcut" type="button" class="btn btn-sm btn-secondary btn-block">🔗 Share Direct Link to Selected Game</button>
           <button id="btn-open-settings-menu" type="button" class="btn btn-sm btn-secondary btn-block">⚙️ Client Settings &amp; Preferences</button>
           <button id="btn-reset-series" type="button" class="btn btn-sm btn-secondary btn-block">Reset Match Series Scores</button>
+        </div>
         </div>
       </div>
 
@@ -377,13 +389,24 @@
       </div>
 
       <div class="modal-body">
+        <div class="room-action-tabs settings-tabs" id="settings-tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-settings-tab="profile" role="tab" aria-selected="true">👤 Profile &amp; Audio</button>
+          <button type="button" class="tab-btn" data-settings-tab="appearance" role="tab" aria-selected="false">🎨 Appearance</button>
+          <button type="button" class="tab-btn" data-settings-tab="gameplay" role="tab" aria-selected="false">🎮 Gameplay</button>
+          <button type="button" class="tab-btn" data-settings-tab="addons" role="tab" aria-selected="false">🧩 Addons</button>
+          <button type="button" class="tab-btn" data-settings-tab="stats" role="tab" aria-selected="false">🏆 Stats</button>
+        </div>
+
+        <div class="settings-tab-panel" data-settings-panel="profile">
         <!-- 1. Display Name -->
         <div class="form-section">
           <label class="section-label">Your Display Name</label>
           <input type="text" id="setting-player-name" placeholder="Enter your name" maxlength="16" class="setting-input">
           <small class="setting-hint">Persisted and used automatically when hosting, joining, or playing.</small>
         </div>
+        </div>
 
+        <div class="settings-tab-panel hidden" data-settings-panel="appearance">
         <!-- 2. Color Theme -->
         <div class="form-section">
           <label class="section-label">Color Theme</label>
@@ -488,7 +511,9 @@
           </div>
           <small class="setting-hint">Customizes game discs, X &amp; O marks, and status turn dots.</small>
         </div>
+        </div>
 
+        <div class="settings-tab-panel hidden" data-settings-panel="gameplay">
         <!-- 5. Default Game -->
         <div class="form-section">
           <label class="section-label">Favorite / Default Game</label>
@@ -584,13 +609,18 @@
           </div>
           <small class="setting-hint">Preferred grid size when a game offers multiple sizes.</small>
         </div>
+        </div>
 
+        <div class="settings-tab-panel hidden" data-settings-panel="addons">
         <!-- 6e. Per-User Addon Packs -->
         <div class="form-section" id="section-setting-addons">
           <label class="section-label">Addon Packs (This Device)</label>
           <div id="group-setting-addons" class="addon-pack-list"></div>
           <small class="setting-hint">Choose which optional expansion packs appear in your game menu. Core games stay always enabled.</small>
         </div>
+        </div>
+
+        <div class="settings-tab-panel hidden" data-settings-panel="gameplay-cont">
 
         <!-- 6e. Default Turn Timer -->
         <div class="form-section">
@@ -631,7 +661,9 @@
           </div>
           <small class="setting-hint">Spectating by default immediately opens the Wi-Fi Lobby to discover and watch live games.</small>
         </div>
+        </div>
 
+        <div class="settings-tab-panel hidden" data-settings-panel="profile-audio">
         <!-- 7. Sound Effects -->
         <div class="form-section">
           <label class="section-label">Sound Effects</label>
@@ -691,7 +723,9 @@
           <a id="btn-download-apk" class="btn btn-secondary btn-block" href="/api/android/apk" download="BoardGame-Android.apk">📱 Download Android APK</a>
           <small class="setting-hint" id="android-apk-hint">Install BoardGame natively on your Android device for full-screen &amp; offline play.</small>
         </div>
+        </div>
 
+        <div class="settings-tab-panel hidden" data-settings-panel="stats">
         <!-- 9. Lifetime Stats & Trophies -->
         <div class="form-section">
           <div class="stats-header-row">
@@ -715,6 +749,7 @@
           <div class="trophy-grid" id="trophy-grid">
             <!-- Dynamic trophies rendered by JS -->
           </div>
+        </div>
         </div>
       </div>
 
@@ -761,7 +796,7 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=37"></script>
+  <script type="module" src="./js/app.js?v=39"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol !== 'file:' && window.location.hostname !== 'appassets.androidplatform.net') {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
