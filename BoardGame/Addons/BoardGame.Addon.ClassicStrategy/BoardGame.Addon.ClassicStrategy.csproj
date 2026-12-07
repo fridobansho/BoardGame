@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>BoardGame.Addon.ClassicStrategy</RootNamespace>
+    <AssemblyName>BoardGame.Addon.ClassicStrategy</AssemblyName>
+    <AddonPackId>classic-strategy</AddonPackId>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\BoardGame.Library\BoardGame.Library.csproj" />
+  </ItemGroup>
+
+</Project>

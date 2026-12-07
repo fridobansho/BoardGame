@@ -8,7 +8,16 @@ namespace BoardGame.Library.Implementations.Sudoku
     {
         public override string GameType => "sudoku";
         public override string DisplayName => "Sudoku";
+        public override string ShortName => "Sudoku";
+        public override string Icon => "🔢";
+        public override string CategoryId => "puzzles";
+        public override string CategoryLabel => "Word & Puzzles";
+        public override string CategoryIcon => "🧩";
+        public override int DefaultWidth => 9;
+        public override int DefaultHeight => 9;
         public override bool IsSoloOnlyPuzzle => true;
+
+        public override string RulesSummary => "🔢 SUDOKU:\nFill every 9×9 row, column, and 3×3 box with digits 1-9 without repeats.";
 
         public override IReadOnlyList<GameVariantDefinition> Variants { get; } = new[]
         {

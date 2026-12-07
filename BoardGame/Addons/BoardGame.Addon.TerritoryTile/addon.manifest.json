@@ -1,0 +1,15 @@
+{
+  "id": "territory-tile",
+  "name": "Territory & Tile Pack",
+  "version": "1.0.0",
+  "description": "Dots & Boxes and Dominoes.",
+  "assembly": "BoardGame.Addon.TerritoryTile.dll",
+  "enabledByDefault": true,
+  "scripts": [
+    "js/dotsandboxes.js",
+    "js/dominoes.js"
+  ],
+  "styles": [
+    "css/territory.css"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "deduction",
+  "name": "Deduction Pack",
+  "version": "1.0.0",
+  "description": "Battleship (with server-side fleet redaction) and Mastermind.",
+  "assembly": "BoardGame.Addon.Deduction.dll",
+  "enabledByDefault": true,
+  "scripts": [
+    "js/battleship.js",
+    "js/mastermind.js"
+  ],
+  "styles": [
+    "css/deduction.css"
+  ]
+}

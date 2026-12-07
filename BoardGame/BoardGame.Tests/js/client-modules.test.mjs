@@ -12,11 +12,13 @@ import {
 } from '../../BoardGame.Web/wwwroot/js/client-utils.js';
 import {
   GAME_REGISTRY,
+  getActiveCategories,
   resolveGameId,
   supportsDailyMode,
   supportsSoloMode,
   supportsAiVsAiMode
 } from '../../BoardGame.Web/wwwroot/js/game-registry.js';
+import { loadAllNodeAddons } from './load-node-addons.mjs';
 import {
   getStats,
   saveStats,
@@ -108,9 +110,14 @@ test('client-utils: readJsonResponse handles JSON, empty body, HTML fallback, an
   await assert.rejects(() => readJsonResponse(badJsonRes), /Invalid JSON response/);
 });
 
-test('game-registry: invariants for all 12 games, mode gating, and aliases', () => {
+test('game-registry: invariants for core 5 + all 16 addon games, mode gating, and aliases', async () => {
+  // Before loading addons, only the 5 core built-in games are registered
+  assert.equal(Object.keys(GAME_REGISTRY).length, 5);
+  await loadAllNodeAddons();
+
   const games = Object.values(GAME_REGISTRY);
-  assert.equal(games.length, 12);
+  assert.equal(games.length, 21);
+  assert.ok(getActiveCategories().length >= 7);
 
   const seenAliases = new Set();
   for (const g of games) {

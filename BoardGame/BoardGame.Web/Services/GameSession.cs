@@ -1113,6 +1113,7 @@ public class GameSession
             List<string>? p2Rack = null;
             int tileBagCount = 0;
             string[][]? bonusGrid = null;
+            Dictionary<string, string>? extraState = null;
 
             if (GameLogic is IScoredGameLogic scored)
             {
@@ -1133,6 +1134,14 @@ public class GameSession
                 p2Rack = viewState.Player2Rack?.ToList();
                 tileBagCount = viewState.TileBagCount;
                 bonusGrid = viewState.BonusGrid;
+                if (viewState.RedactedGrid != null)
+                {
+                    grid = viewState.RedactedGrid;
+                }
+                if (viewState.ExtraState != null)
+                {
+                    extraState = new Dictionary<string, string>(viewState.ExtraState);
+                }
             }
 
             return new SessionStateDto(
@@ -1172,7 +1181,8 @@ public class GameSession
                 Player2Rack: p2Rack,
                 TileBagCount: tileBagCount,
                 BonusGrid: bonusGrid,
-                Variant: Variant
+                Variant: Variant,
+                ExtraState: extraState
             );
         }
     }

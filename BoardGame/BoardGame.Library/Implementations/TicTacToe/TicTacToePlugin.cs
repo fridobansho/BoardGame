@@ -8,6 +8,24 @@ namespace BoardGame.Library.Implementations.TicTacToe
     {
         public override string GameType => "tictactoe";
         public override string DisplayName => "Tic-Tac-Toe & Gomoku";
+        public override string ShortName => "Tic-Tac-Toe & Gomoku";
+        public override string Icon => "❌";
+        public override string CategoryId => "alignment";
+        public override string CategoryLabel => "Line & Connection";
+        public override string CategoryIcon => "🎯";
+        public override int DefaultWidth => 3;
+        public override int DefaultHeight => 3;
+
+        public override IReadOnlyList<GameGridOption> GridOptions { get; } = new[]
+        {
+            new GameGridOption("3×3 (Classic)", 3, 3),
+            new GameGridOption("4×4 (4-in-a-Row)", 4, 4),
+            new GameGridOption("5×5 (4-in-a-Row)", 5, 5),
+            new GameGridOption("9×9 (Mini Gomoku)", 9, 9),
+            new GameGridOption("15×15 (Gomoku)", 15, 15)
+        };
+
+        public override string RulesSummary => "❌⭕ TIC-TAC-TOE & GOMOKU:\nAlign 3 in a row on 3×3, 4 on 4×4/5×5, or 5 in a row on 9×9/15×15!";
 
         public override IReadOnlyList<GameAlias> Aliases { get; } = new[]
         {

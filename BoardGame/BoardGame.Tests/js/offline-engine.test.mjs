@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { loadAllNodeAddons } from './load-node-addons.mjs';
 import { OfflineSessionManager } from '../../BoardGame.Web/wwwroot/js/offline-engine.js';
 import { getDailyWordleAnswer } from '../../BoardGame.Web/wwwroot/js/offline-dictionaries.js';
+
+await loadAllNodeAddons();
 
 function createEngine() {
   return new OfflineSessionManager();
@@ -363,4 +366,62 @@ test('Daily Wordle determinism across multiple UTC dates', () => {
   assert.equal(d1, 'ALONE');
   assert.equal(d2.length, 5);
   assert.notEqual(d1, d2);
+});
+
+test('Expansion Packs: offline engine parity for Race, Card, Deduction, and Territory games', () => {
+  const engine = createEngine();
+
+  // Backgammon AI step
+  const bg = engine.createSession({ gameType: 'backgammon', mode: 'ai-vs-ai' });
+  assert.equal(bg.session.width, 24);
+  assert.equal(engine.stepAiMove(bg.session.id).success, true);
+
+  // Ludo AI step
+  const ludo = engine.createSession({ gameType: 'ludo', mode: 'ai-vs-ai' });
+  assert.equal(engine.stepAiMove(ludo.session.id).success, true);
+
+  // Klondike daily determinism & stock draw
+  const k1 = engine.createSession({ gameType: 'klondike', mode: 'daily', variant: 'draw1' });
+  const k2 = engine.createSession({ gameType: 'klondike', mode: 'daily', variant: 'draw1' });
+  assert.deepEqual(k1.session.grid, k2.session.grid);
+  assert.equal(engine.makeMove(k1.session.id, { x: 0, y: 0 }).success, true);
+
+  // FreeCell daily determinism
+  const fc1 = engine.createSession({ gameType: 'freecell', mode: 'daily' });
+  const fc2 = engine.createSession({ gameType: 'freecell', mode: 'daily' });
+  assert.deepEqual(fc1.session.grid, fc2.session.grid);
+
+  // Memory flip
+  const mem = engine.createSession({ gameType: 'memory', mode: 'solo' });
+  assert.equal(engine.makeMove(mem.session.id, { x: 0, y: 0 }).success, true);
+  assert.equal(engine.makeMove(mem.session.id, { x: 1, y: 0 }).success, true);
+
+  // Battleship shot
+  const bs = engine.createSession({ gameType: 'battleship', mode: 'pass-and-play' });
+  assert.equal(engine.makeMove(bs.session.id, { x: 0, y: 0 }).success, true);
+
+  // Mastermind guess
+  const mm = engine.createSession({ gameType: 'mastermind', mode: 'daily' });
+  assert.equal(engine.makeMove(mm.session.id, {
+    x: 0, y: 0,
+    placements: [
+      { x: 0, y: 0, letter: 'R' },
+      { x: 1, y: 0, letter: 'G' },
+      { x: 2, y: 0, letter: 'B' },
+      { x: 3, y: 0, letter: 'Y' }
+    ]
+  }).success, true);
+
+  // Dots & Boxes box completion extra turn
+  const dab = engine.createSession({ gameType: 'dotsandboxes', mode: 'pass-and-play' });
+  assert.equal(engine.makeMove(dab.session.id, { x: 1, y: 0 }).success, true);
+  assert.equal(engine.makeMove(dab.session.id, { x: 0, y: 1 }).success, true);
+  assert.equal(engine.makeMove(dab.session.id, { x: 2, y: 1 }).success, true);
+  const dabBox = engine.makeMove(dab.session.id, { x: 1, y: 2 });
+  assert.equal(dabBox.success, true);
+  assert.equal(dabBox.session.currentTurnIndex, 1);
+
+  // Dominoes AI step
+  const dom = engine.createSession({ gameType: 'dominoes', mode: 'ai-vs-ai' });
+  assert.equal(engine.stepAiMove(dom.session.id).success, true);
 });

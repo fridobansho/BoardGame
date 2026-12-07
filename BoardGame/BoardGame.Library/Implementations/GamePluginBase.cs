@@ -3,7 +3,6 @@ namespace BoardGame.Library.Implementations
     using System;
     using System.Collections.Generic;
     using Checkers;
-    using Chomp;
     using ConnectFour;
     using Interfaces;
     using TicTacToe;
@@ -15,12 +14,28 @@ namespace BoardGame.Library.Implementations
     {
         public abstract string GameType { get; }
         public abstract string DisplayName { get; }
+        public virtual string ShortName => DisplayName;
+        public virtual string Icon => "🎲";
+        public virtual string CategoryId => "strategy";
+        public virtual string CategoryLabel => "Strategy & Capture";
+        public virtual string CategoryIcon => "♟️";
+        public virtual string PackId => "core";
+        public virtual string PackName => "Core Pack";
+        public virtual bool IsBuiltIn => true;
+        public virtual int DefaultWidth => 7;
+        public virtual int DefaultHeight => 6;
         public virtual bool IsSoloOnlyPuzzle => false;
+        public virtual bool SupportsSolo => IsSoloOnlyPuzzle;
+        public virtual bool SupportsDaily => IsSoloOnlyPuzzle;
+        public virtual bool SupportsHeadToHead => !IsSoloOnlyPuzzle;
+        public virtual bool SupportsAiVsAi => !IsSoloOnlyPuzzle;
         public virtual bool SupportsUndo => true;
         public virtual bool IncrementGameNumberOnDailyReset => false;
         public virtual bool ReinitializeOnGuestJoin => false;
         public virtual IReadOnlyList<GameAlias> Aliases => Array.Empty<GameAlias>();
         public virtual IReadOnlyList<GameVariantDefinition> Variants => Array.Empty<GameVariantDefinition>();
+        public virtual IReadOnlyList<GameGridOption> GridOptions => Array.Empty<GameGridOption>();
+        public virtual string RulesSummary => string.Empty;
 
         public abstract (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options);
 
@@ -34,13 +49,10 @@ namespace BoardGame.Library.Implementations
                 "Y" => YellowPiece.Yellow,
                 "X" => XPiece.X,
                 "O" => OPiece.O,
-                "P" => PoisonPiece.Poison,
-                "C" => ChocolatePiece.Chocolate,
                 "B" => BlackPiece.Black,
                 "W" => WhitePiece.White,
                 "RK" => RedKingPiece.RedKing,
                 "BK" => BlackKingPiece.BlackKing,
-                "S" => StonePiece.Stone,
                 " " or "" => BlankPiece.Blank,
                 _ => new Piece(value)
             };

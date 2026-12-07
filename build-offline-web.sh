@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WWWROOT_DIR="$ROOT_DIR/BoardGame/BoardGame.Web/wwwroot"
+ADDONS_DIR="$ROOT_DIR/addons"
 DIST_DIR="$ROOT_DIR/dist"
 OUT_DIR="$DIST_DIR/web-offline"
 ARCHIVE_PATH="$DIST_DIR/boardgame-web-offline.tar.gz"
@@ -21,11 +22,48 @@ echo "Validating JavaScript syntax..."
 for js_file in "$WWWROOT_DIR"/js/*.js "$WWWROOT_DIR"/js/games/*.js; do
   "$NODE_BIN" -c "$js_file"
 done
+if [ -d "$ADDONS_DIR" ]; then
+  shopt -s nullglob
+  for js_file in "$ADDONS_DIR"/*/wwwroot/js/*.js; do
+    "$NODE_BIN" -c "$js_file"
+  done
+  shopt -u nullglob
+fi
 
 echo "Exporting standalone offline web bundle to $OUT_DIR..."
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 cp -a "$WWWROOT_DIR"/. "$OUT_DIR"/
+
+if [ -d "$ADDONS_DIR" ]; then
+  mkdir -p "$OUT_DIR/addons"
+  "$NODE_BIN" -e '
+    const fs = require("fs");
+    const path = require("path");
+    const addonsDir = process.argv[1];
+    const outAddonsDir = process.argv[2];
+    const addons = [];
+    for (const entry of fs.readdirSync(addonsDir).sort()) {
+      const packDir = path.join(addonsDir, entry);
+      const manifestPath = path.join(packDir, "addon.manifest.json");
+      if (!fs.existsSync(manifestPath)) continue;
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      if (manifest.enabledByDefault === false) continue;
+      const packWww = path.join(packDir, "wwwroot");
+      if (fs.existsSync(packWww)) {
+        fs.cpSync(packWww, path.join(outAddonsDir, manifest.id), { recursive: true });
+      }
+      addons.push({
+        id: manifest.id,
+        name: manifest.name,
+        version: manifest.version || "1.0.0",
+        scripts: (manifest.scripts || []).map(s => `addons/${manifest.id}/${s.replace(/^\/+/, "")}`),
+        styles: (manifest.styles || []).map(s => `addons/${manifest.id}/${s.replace(/^\/+/, "")}`)
+      });
+    }
+    fs.writeFileSync(path.join(outAddonsDir, "catalog.json"), JSON.stringify({ addons }, null, 2));
+  ' "$ADDONS_DIR" "$OUT_DIR/addons"
+fi
 
 echo "Creating archive $ARCHIVE_PATH..."
 tar -czf "$ARCHIVE_PATH" -C "$OUT_DIR" .

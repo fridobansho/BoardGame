@@ -10,7 +10,9 @@ namespace BoardGame.Library.Interfaces
         IReadOnlyList<string> Player1Rack = null,
         IReadOnlyList<string> Player2Rack = null,
         int TileBagCount = 0,
-        string[][] BonusGrid = null);
+        string[][] BonusGrid = null,
+        string[][] RedactedGrid = null,
+        IReadOnlyDictionary<string, string> ExtraState = null);
 
     /// <summary>
     /// Optional capability interface for <see cref="IGameLogic"/> implementations that expose

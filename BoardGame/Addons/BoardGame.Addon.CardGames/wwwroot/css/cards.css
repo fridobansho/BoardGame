@@ -1,0 +1,162 @@
+/* Card Games Addon Pack Styles */
+.card-table {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: min(96vw, 720px);
+  padding: 12px;
+  border-radius: 14px;
+  background: radial-gradient(circle at top, #14532d, #052e16);
+  border: 3px solid #166534;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.card-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.card-group {
+  display: flex;
+  gap: 8px;
+}
+
+.card-tableau {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.card-pile {
+  position: relative;
+  min-height: 78px;
+  min-width: 52px;
+  border-radius: 8px;
+  border: 2px dashed rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+
+.card-pile.legal-dest {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.4);
+}
+
+.card-col {
+  position: relative;
+  min-height: 200px;
+  border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.card-col.legal-dest {
+  border-color: #4ade80;
+  background: rgba(74, 222, 128, 0.12);
+}
+
+.playing-card {
+  width: 100%;
+  min-height: 68px;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+  padding: 4px 5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-weight: 800;
+  font-size: 0.85rem;
+  user-select: none;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.playing-card.red {
+  color: #dc2626;
+}
+
+.playing-card.face-down {
+  background: repeating-linear-gradient(45deg, #1d4ed8, #1d4ed8 6px, #1e40af 6px, #1e40af 12px);
+  color: transparent;
+  border-color: #93c5fd;
+}
+
+.playing-card.selected {
+  outline: 3px solid #38bdf8;
+  transform: translateY(-3px);
+}
+
+.playing-card.stacked {
+  position: relative;
+  margin-top: -46px;
+}
+
+.playing-card.stacked:first-child {
+  margin-top: 0;
+}
+
+.card-corner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  line-height: 1;
+}
+
+.card-center {
+  text-align: center;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+/* Memory grid */
+.memory-grid {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  max-width: min(94vw, 520px);
+}
+
+.memory-card {
+  aspect-ratio: 3 / 4;
+  min-height: 74px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.15rem;
+  cursor: pointer;
+  border: 2px solid rgba(148, 163, 184, 0.35);
+  transition: transform 0.15s;
+}
+
+.memory-card.face-down {
+  background: linear-gradient(135deg, #1e3a8a, #312e81);
+  color: #93c5fd;
+}
+
+.memory-card.revealed {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.memory-card.revealed.red {
+  color: #dc2626;
+}
+
+.memory-card.matched {
+  opacity: 0.65;
+  border-color: #22c55e;
+}

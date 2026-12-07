@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BoardGame.Library\BoardGame.Library.csproj" />
+    <ProjectReference Include="..\Addons\BoardGame.Addon.ClassicStrategy\BoardGame.Addon.ClassicStrategy.csproj" />
+    <ProjectReference Include="..\Addons\BoardGame.Addon.ClassicPuzzles\BoardGame.Addon.ClassicPuzzles.csproj" />
   </ItemGroup>
 
 </Project>

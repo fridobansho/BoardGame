@@ -1,0 +1,209 @@
+/* Race & Dice Addon Pack Styles */
+.bg-board-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: min(94vw, 680px);
+}
+
+.bg-hud-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 0.9rem;
+}
+
+.bg-dice-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bg-die {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: #f8fafc;
+  color: #0f172a;
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.bg-die.used {
+  opacity: 0.35;
+}
+
+.bg-table {
+  display: grid;
+  grid-template-columns: 6fr 1fr 6fr 1.1fr;
+  gap: 6px;
+  width: 100%;
+  background: #4a2e19;
+  border: 4px solid #2b180b;
+  border-radius: 12px;
+  padding: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.bg-quadrant {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+}
+
+.bg-half {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bg-point {
+  position: relative;
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 4px 2px;
+  border-radius: 6px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid transparent;
+  transition: transform 0.12s, border-color 0.12s;
+}
+
+.bg-point.bottom {
+  justify-content: flex-end;
+}
+
+.bg-point.alt {
+  background: rgba(180, 83, 9, 0.28);
+}
+
+.bg-point.selected {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+}
+
+.bg-point.legal-dest {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.22);
+}
+
+.bg-pt-num {
+  font-size: 0.65rem;
+  opacity: 0.6;
+  user-select: none;
+}
+
+.bg-checker {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  margin: -3px 0;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.bg-checker.p1 {
+  background: radial-gradient(circle at 30% 30%, #ffffff, #cbd5e1);
+  color: #0f172a;
+}
+
+.bg-checker.p2 {
+  background: radial-gradient(circle at 30% 30%, #334155, #0f172a);
+  color: #f8fafc;
+}
+
+.bg-bar, .bg-tray {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(0, 0, 0, 0.32);
+  border-radius: 8px;
+  padding: 6px 4px;
+  min-height: 234px;
+}
+
+.bg-bar-slot, .bg-tray-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  width: 100%;
+  text-align: center;
+}
+
+.bg-bar-slot.selected, .bg-tray-slot.legal-dest {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.22);
+}
+
+/* Ludo Styles */
+.ludo-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: min(94vw, 520px);
+}
+
+.ludo-svg {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: #1e293b;
+  border-radius: 14px;
+  border: 2px solid rgba(148, 163, 184, 0.3);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.ludo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.ludo-token-btn {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(30, 41, 59, 0.85);
+  color: #f8fafc;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ludo-token-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ludo-token-btn.can-move {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+}

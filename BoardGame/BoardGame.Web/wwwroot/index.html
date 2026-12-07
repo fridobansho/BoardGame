@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./css/style.css?v=30">
+  <link rel="stylesheet" href="./css/style.css?v=31">
 </head>
 <body>
   <div class="app-container">
@@ -185,77 +185,11 @@
       <div class="modal-body">
         <!-- Game Category Selection -->
         <label class="section-label">Game Category</label>
-        <div class="pill-group" id="group-game-category">
-          <button class="pill-btn active" data-category="alignment" type="button">
-            <span class="pill-icon">🎯</span>
-            <span>Line &amp; Connection</span>
-          </button>
-          <button class="pill-btn" data-category="strategy" type="button">
-            <span class="pill-icon">♟️</span>
-            <span>Strategy &amp; Capture</span>
-          </button>
-          <button class="pill-btn" data-category="puzzles" type="button">
-            <span class="pill-icon">🧩</span>
-            <span>Word &amp; Puzzles</span>
-          </button>
-          <button class="pill-btn" data-category="race" type="button">
-            <span class="pill-icon">🎲</span>
-            <span>Race &amp; Dice</span>
-          </button>
-        </div>
+        <div class="pill-group" id="group-game-category"></div>
 
         <!-- Game Selection -->
         <label class="section-label">Select Game</label>
-        <div class="pill-group" id="group-game">
-          <button class="pill-btn active" data-game="connect4" data-category="alignment">
-            <span class="pill-icon">🔴</span>
-            <span>Connect 4</span>
-          </button>
-          <button class="pill-btn" data-game="tictactoe" data-category="alignment">
-            <span class="pill-icon">❌</span>
-            <span>Tic-Tac-Toe &amp; Gomoku</span>
-          </button>
-          <button class="pill-btn" data-game="hex" data-category="alignment">
-            <span class="pill-icon">⬡</span>
-            <span>Hex</span>
-          </button>
-          <button class="pill-btn" data-game="chomp" data-category="strategy">
-            <span class="pill-icon">🍫</span>
-            <span>Chomp / Nim</span>
-          </button>
-          <button class="pill-btn" data-game="othello" data-category="strategy">
-            <span class="pill-icon">⚪</span>
-            <span>Othello</span>
-          </button>
-          <button class="pill-btn" data-game="checkers" data-category="strategy">
-            <span class="pill-icon">👑</span>
-            <span>Checkers</span>
-          </button>
-          <button class="pill-btn" data-game="mancala" data-category="strategy">
-            <span class="pill-icon">🫘</span>
-            <span>Mancala</span>
-          </button>
-          <button class="pill-btn" data-game="scrabble" data-category="puzzles">
-            <span class="pill-icon">🔤</span>
-            <span>Scrabble</span>
-          </button>
-          <button class="pill-btn" data-game="sudoku" data-category="puzzles">
-            <span class="pill-icon">🔢</span>
-            <span>Sudoku</span>
-          </button>
-          <button class="pill-btn" data-game="wordle" data-category="puzzles">
-            <span class="pill-icon">🟩</span>
-            <span>Wordle</span>
-          </button>
-          <button class="pill-btn" data-game="minesweeper" data-category="puzzles">
-            <span class="pill-icon">💣</span>
-            <span>Minesweeper</span>
-          </button>
-          <button class="pill-btn" data-game="snakesandladders" data-category="race">
-            <span class="pill-icon">🐍</span>
-            <span>Snakes &amp; Ladders</span>
-          </button>
-        </div>
+        <div class="pill-group" id="group-game"></div>
 
         <!-- Mode Selection -->
         <label class="section-label">Game Mode</label>
@@ -558,74 +492,8 @@
         <!-- 5. Default Game -->
         <div class="form-section">
           <label class="section-label">Favorite / Default Game</label>
-          <div class="pill-group" id="group-setting-fav-category" style="margin-bottom: 8px;">
-            <button class="pill-btn active" data-category="alignment" type="button">
-              <span class="pill-icon">🎯</span>
-              <span>Line &amp; Connection</span>
-            </button>
-            <button class="pill-btn" data-category="strategy" type="button">
-              <span class="pill-icon">♟️</span>
-              <span>Strategy &amp; Capture</span>
-            </button>
-            <button class="pill-btn" data-category="puzzles" type="button">
-              <span class="pill-icon">🧩</span>
-              <span>Word &amp; Puzzles</span>
-            </button>
-            <button class="pill-btn" data-category="race" type="button">
-              <span class="pill-icon">🎲</span>
-              <span>Race &amp; Dice</span>
-            </button>
-          </div>
-          <div class="pill-group" id="group-setting-fav">
-            <button class="pill-btn active" data-fav="connect4" data-category="alignment">
-              <span class="pill-icon">🔴</span>
-              <span>Connect 4</span>
-            </button>
-            <button class="pill-btn" data-fav="tictactoe" data-category="alignment">
-              <span class="pill-icon">❌</span>
-              <span>Tic-Tac-Toe &amp; Gomoku</span>
-            </button>
-            <button class="pill-btn" data-fav="hex" data-category="alignment">
-              <span class="pill-icon">⬡</span>
-              <span>Hex</span>
-            </button>
-            <button class="pill-btn" data-fav="chomp" data-category="strategy">
-              <span class="pill-icon">🍫</span>
-              <span>Chomp / Nim</span>
-            </button>
-            <button class="pill-btn" data-fav="othello" data-category="strategy">
-              <span class="pill-icon">⚪</span>
-              <span>Othello</span>
-            </button>
-            <button class="pill-btn" data-fav="checkers" data-category="strategy">
-              <span class="pill-icon">👑</span>
-              <span>Checkers</span>
-            </button>
-            <button class="pill-btn" data-fav="mancala" data-category="strategy">
-              <span class="pill-icon">🫘</span>
-              <span>Mancala</span>
-            </button>
-            <button class="pill-btn" data-fav="scrabble" data-category="puzzles">
-              <span class="pill-icon">🔤</span>
-              <span>Scrabble</span>
-            </button>
-            <button class="pill-btn" data-fav="sudoku" data-category="puzzles">
-              <span class="pill-icon">🔢</span>
-              <span>Sudoku</span>
-            </button>
-            <button class="pill-btn" data-fav="wordle" data-category="puzzles">
-              <span class="pill-icon">🟩</span>
-              <span>Wordle</span>
-            </button>
-            <button class="pill-btn" data-fav="minesweeper" data-category="puzzles">
-              <span class="pill-icon">💣</span>
-              <span>Minesweeper</span>
-            </button>
-            <button class="pill-btn" data-fav="snakesandladders" data-category="race">
-              <span class="pill-icon">🐍</span>
-              <span>Snakes &amp; Ladders</span>
-            </button>
-          </div>
+          <div class="pill-group" id="group-setting-fav-category" style="margin-bottom: 8px;"></div>
+          <div class="pill-group" id="group-setting-fav"></div>
           <small class="setting-hint">Game loaded on startup or quick play.</small>
         </div>
 
@@ -868,24 +736,7 @@
         </div>
 
         <label class="section-label">Filter by Game</label>
-        <div class="pill-group lb-filter-group" id="group-lb-filter">
-          <button class="pill-btn active" data-lb-game="all" data-lb-mode="all">All Games</button>
-          <button class="pill-btn" data-lb-game="sudoku" data-lb-mode="daily">📅 Daily Sudoku</button>
-          <button class="pill-btn" data-lb-game="sudoku" data-lb-mode="all">🔢 Sudoku</button>
-          <button class="pill-btn" data-lb-game="wordle" data-lb-mode="daily">🟩 Daily Wordle</button>
-          <button class="pill-btn" data-lb-game="wordle" data-lb-mode="all">🟩 Wordle</button>
-          <button class="pill-btn" data-lb-game="minesweeper" data-lb-mode="daily">💣 Daily Mines</button>
-          <button class="pill-btn" data-lb-game="minesweeper" data-lb-mode="all">💣 Minesweeper</button>
-          <button class="pill-btn" data-lb-game="scrabble" data-lb-mode="all">🔤 Scrabble</button>
-          <button class="pill-btn" data-lb-game="checkers" data-lb-mode="all">👑 Checkers</button>
-          <button class="pill-btn" data-lb-game="mancala" data-lb-mode="all">🫘 Mancala</button>
-          <button class="pill-btn" data-lb-game="snakesandladders" data-lb-mode="all">🐍 Snakes &amp; Ladders</button>
-          <button class="pill-btn" data-lb-game="connect4" data-lb-mode="all">🔴 Connect 4</button>
-          <button class="pill-btn" data-lb-game="tictactoe" data-lb-mode="all">❌ Tic-Tac-Toe &amp; Gomoku</button>
-          <button class="pill-btn" data-lb-game="othello" data-lb-mode="all">⚪ Othello</button>
-          <button class="pill-btn" data-lb-game="chomp" data-lb-mode="all">🍫 Chomp / Nim</button>
-          <button class="pill-btn" data-lb-game="hex" data-lb-mode="all">⬡ Hex</button>
-        </div>
+        <div class="pill-group lb-filter-group" id="group-lb-filter"></div>
 
         <div class="room-action-tabs" style="margin-top: 12px;">
           <button id="tab-lb-scores" class="tab-btn active" type="button">🏆 High Scores</button>
@@ -903,7 +754,7 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=34"></script>
+  <script type="module" src="./js/app.js?v=35"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol !== 'file:' && window.location.hostname !== 'appassets.androidplatform.net') {
       navigator.serviceWorker.register('./sw.js').catch(() => {});

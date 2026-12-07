@@ -1,0 +1,14 @@
+{
+  "id": "classic-puzzles",
+  "name": "Classic Puzzles & Board Pack",
+  "version": "1.0.0",
+  "description": "Scrabble, Minesweeper, and Snakes & Ladders.",
+  "assembly": "BoardGame.Addon.ClassicPuzzles.dll",
+  "enabledByDefault": true,
+  "scripts": [
+    "js/scrabble.js",
+    "js/minesweeper.js",
+    "js/snakesandladders.js"
+  ],
+  "styles": []
+}

@@ -1,0 +1,15 @@
+{
+  "id": "classic-strategy",
+  "name": "Classic Strategy Pack",
+  "version": "1.0.0",
+  "description": "Chomp & Nim, Othello, Hex, and Mancala.",
+  "assembly": "BoardGame.Addon.ClassicStrategy.dll",
+  "enabledByDefault": true,
+  "scripts": [
+    "js/chomp.js",
+    "js/othello.js",
+    "js/hex.js",
+    "js/mancala.js"
+  ],
+  "styles": []
+}

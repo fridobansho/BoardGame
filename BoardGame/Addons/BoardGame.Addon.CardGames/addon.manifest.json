@@ -1,0 +1,16 @@
+{
+  "id": "card-games",
+  "name": "Card Games Pack",
+  "version": "1.0.0",
+  "description": "Klondike Solitaire, FreeCell, and Memory / Concentration.",
+  "assembly": "BoardGame.Addon.CardGames.dll",
+  "enabledByDefault": true,
+  "scripts": [
+    "js/klondike.js",
+    "js/freecell.js",
+    "js/memory.js"
+  ],
+  "styles": [
+    "css/cards.css"
+  ]
+}

@@ -11,6 +11,20 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BoardGame.Tests", "BoardGam
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BoardGame.Web", "BoardGame.Web\BoardGame.Web.csproj", "{5EEF420A-99E9-4A28-8CAD-2331135DDA7B}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Addons", "Addons", "{06DA751D-8D0A-4E9B-B162-9DFE4D3E28AA}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BoardGame.Addon.ClassicStrategy", "Addons\BoardGame.Addon.ClassicStrategy\BoardGame.Addon.ClassicStrategy.csproj", "{86A04093-8337-4F4F-A8AA-D363773D8DAD}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BoardGame.Addon.ClassicPuzzles", "Addons\BoardGame.Addon.ClassicPuzzles\BoardGame.Addon.ClassicPuzzles.csproj", "{629B1F03-EFD6-4D66-826E-BD90FE36CD63}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BoardGame.Addon.RaceDice", "Addons\BoardGame.Addon.RaceDice\BoardGame.Addon.RaceDice.csproj", "{A4DF1B1C-0B29-4349-BEE6-1648AC047B3A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BoardGame.Addon.CardGames", "Addons\BoardGame.Addon.CardGames\BoardGame.Addon.CardGames.csproj", "{4DAE2985-15A9-4E80-B3BB-4CC485C6216B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BoardGame.Addon.Deduction", "Addons\BoardGame.Addon.Deduction\BoardGame.Addon.Deduction.csproj", "{FE9D350C-F476-40A7-9BBD-D8CD194A726B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BoardGame.Addon.TerritoryTile", "Addons\BoardGame.Addon.TerritoryTile\BoardGame.Addon.TerritoryTile.csproj", "{E49EAE59-2089-4311-AA61-C59B2EE53338}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -33,8 +47,40 @@ Global
 		{5EEF420A-99E9-4A28-8CAD-2331135DDA7B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{5EEF420A-99E9-4A28-8CAD-2331135DDA7B}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{5EEF420A-99E9-4A28-8CAD-2331135DDA7B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{86A04093-8337-4F4F-A8AA-D363773D8DAD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{86A04093-8337-4F4F-A8AA-D363773D8DAD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{86A04093-8337-4F4F-A8AA-D363773D8DAD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{86A04093-8337-4F4F-A8AA-D363773D8DAD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{629B1F03-EFD6-4D66-826E-BD90FE36CD63}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{629B1F03-EFD6-4D66-826E-BD90FE36CD63}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{629B1F03-EFD6-4D66-826E-BD90FE36CD63}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{629B1F03-EFD6-4D66-826E-BD90FE36CD63}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A4DF1B1C-0B29-4349-BEE6-1648AC047B3A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A4DF1B1C-0B29-4349-BEE6-1648AC047B3A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A4DF1B1C-0B29-4349-BEE6-1648AC047B3A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A4DF1B1C-0B29-4349-BEE6-1648AC047B3A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4DAE2985-15A9-4E80-B3BB-4CC485C6216B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4DAE2985-15A9-4E80-B3BB-4CC485C6216B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4DAE2985-15A9-4E80-B3BB-4CC485C6216B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4DAE2985-15A9-4E80-B3BB-4CC485C6216B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FE9D350C-F476-40A7-9BBD-D8CD194A726B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FE9D350C-F476-40A7-9BBD-D8CD194A726B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FE9D350C-F476-40A7-9BBD-D8CD194A726B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FE9D350C-F476-40A7-9BBD-D8CD194A726B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E49EAE59-2089-4311-AA61-C59B2EE53338}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E49EAE59-2089-4311-AA61-C59B2EE53338}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E49EAE59-2089-4311-AA61-C59B2EE53338}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E49EAE59-2089-4311-AA61-C59B2EE53338}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{86A04093-8337-4F4F-A8AA-D363773D8DAD} = {06DA751D-8D0A-4E9B-B162-9DFE4D3E28AA}
+		{629B1F03-EFD6-4D66-826E-BD90FE36CD63} = {06DA751D-8D0A-4E9B-B162-9DFE4D3E28AA}
+		{A4DF1B1C-0B29-4349-BEE6-1648AC047B3A} = {06DA751D-8D0A-4E9B-B162-9DFE4D3E28AA}
+		{4DAE2985-15A9-4E80-B3BB-4CC485C6216B} = {06DA751D-8D0A-4E9B-B162-9DFE4D3E28AA}
+		{FE9D350C-F476-40A7-9BBD-D8CD194A726B} = {06DA751D-8D0A-4E9B-B162-9DFE4D3E28AA}
+		{E49EAE59-2089-4311-AA61-C59B2EE53338} = {06DA751D-8D0A-4E9B-B162-9DFE4D3E28AA}
 	EndGlobalSection
 EndGlobal

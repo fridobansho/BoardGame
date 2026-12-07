@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
+using BoardGame.Library.Implementations;
 using BoardGame.Web.Models;
 using BoardGame.Web.Services;
+using Microsoft.Extensions.FileProviders;
 
 // Dynamically locate content root directory containing wwwroot
 string? contentRoot = null;
@@ -41,6 +43,11 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.PropertyNameCaseInsensitive = true;
 });
 
+var addonsOptions = builder.Configuration.GetSection("Addons").Get<AddonsOptions>() ?? new AddonsOptions();
+var resolvedAddonsDir = AddonCatalogService.ResolveAddonsDirectory(builder.Environment.ContentRootPath, addonsOptions.Directory);
+var addonCatalogService = AddonCatalogService.LoadFromDirectory(GamePluginRegistry.Default, resolvedAddonsDir, addonsOptions);
+builder.Services.AddSingleton(addonCatalogService);
+
 builder.Services.AddSingleton<SessionManager>();
 builder.Services.AddCors(options =>
 {
@@ -65,6 +72,25 @@ app.UseStaticFiles(new StaticFileOptions
     }
 });
 
+foreach (var pack in addonCatalogService.LoadedPacks)
+{
+    string packWwwRoot = Path.Combine(pack.PackDirectory, "wwwroot");
+    if (Directory.Exists(packWwwRoot))
+    {
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = new PhysicalFileProvider(packWwwRoot),
+            RequestPath = $"/addons/{pack.Id}",
+            OnPrepareResponse = ctx =>
+            {
+                ctx.Context.Response.Headers.Append("Cache-Control", "no-cache, no-store, must-revalidate");
+                ctx.Context.Response.Headers.Append("Pragma", "no-cache");
+                ctx.Context.Response.Headers.Append("Expires", "0");
+            }
+        });
+    }
+}
+
 var jsonOpts = new JsonSerializerOptions
 {
     PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -72,6 +98,10 @@ var jsonOpts = new JsonSerializerOptions
 };
 
 // REST Endpoints
+app.MapGet("/api/catalog", (AddonCatalogService catalog) =>
+{
+    return Results.Ok(catalog.BuildCatalog(GamePluginRegistry.Default));
+});
 app.MapPost("/api/session/new", (CreateSessionRequest req, SessionManager sm) =>
 {
     var session = sm.CreateSession(

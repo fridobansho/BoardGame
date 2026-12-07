@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>BoardGame.Addon.Deduction</RootNamespace>
+    <AssemblyName>BoardGame.Addon.Deduction</AssemblyName>
+    <AddonPackId>deduction</AddonPackId>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\BoardGame.Library\BoardGame.Library.csproj" />
+  </ItemGroup>
+
+</Project>

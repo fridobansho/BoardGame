@@ -1,0 +1,63 @@
+namespace BoardGame.Addon.RaceDice.Implementations.Ludo
+{
+    using System.Linq;
+    using BoardGame.Library.Implementations;
+    using BoardGame.Library.Interfaces;
+
+    /// <summary>Heuristic AI for Ludo prioritizing finishes, captures, entries, and safe squares.</summary>
+    public sealed class SmartLudoPlayer : IPlayer
+    {
+        private static readonly int[] SafeSquares = { 0, 8, 13, 21, 26, 34, 39, 47 };
+        private readonly LudoLogic _logic;
+
+        public SmartLudoPlayer(string name, LudoLogic logic = null)
+        {
+            Name = name;
+            _logic = logic;
+        }
+
+        public string Name { get; }
+
+        public ILocation GetMove(IBoard board)
+        {
+            if (_logic == null) return new Location(0, 0);
+            var legal = _logic.GetLegalMoves(board, this);
+            if (legal.Count == 0) return new Location(-1, 0);
+
+            int pIdx = _logic.PlayerPieces.TryGetValue(this, out var p) && p.Value == "Y" ? 1 : 0;
+            int oppIdx = 1 - pIdx;
+            int roll = _logic.CurrentRoll;
+
+            Location best = legal[0] as Location ?? new Location(-1, 0);
+            int bestScore = int.MinValue;
+
+            foreach (var m in legal)
+            {
+                if (m is not Location loc) continue;
+                if (loc.X == -1) return loc;
+
+                int prog = _logic.Tokens[pIdx][loc.X];
+                int nextProg = prog == -1 ? 0 : prog + roll;
+                int score = nextProg;
+
+                if (nextProg == LudoLogic.FinishProgress) score += 200;
+                if (prog == -1) score += 90;
+
+                int globalSq = LudoLogic.ToGlobalSquare(pIdx, nextProg);
+                if (globalSq >= 0)
+                {
+                    if (SafeSquares.Contains(globalSq)) score += 45;
+                    else if (_logic.Tokens[oppIdx].Any(ot => LudoLogic.ToGlobalSquare(oppIdx, ot) == globalSq)) score += 150;
+                }
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = loc;
+                }
+            }
+
+            return best;
+        }
+    }
+}

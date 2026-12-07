@@ -21,6 +21,12 @@
   <ItemGroup>
     <ProjectReference Include="..\BoardGame.Library\BoardGame.Library.csproj" />
     <ProjectReference Include="..\BoardGame.Web\BoardGame.Web.csproj" />
+    <ProjectReference Include="..\Addons\BoardGame.Addon.ClassicStrategy\BoardGame.Addon.ClassicStrategy.csproj" />
+    <ProjectReference Include="..\Addons\BoardGame.Addon.ClassicPuzzles\BoardGame.Addon.ClassicPuzzles.csproj" />
+    <ProjectReference Include="..\Addons\BoardGame.Addon.RaceDice\BoardGame.Addon.RaceDice.csproj" />
+    <ProjectReference Include="..\Addons\BoardGame.Addon.CardGames\BoardGame.Addon.CardGames.csproj" />
+    <ProjectReference Include="..\Addons\BoardGame.Addon.Deduction\BoardGame.Addon.Deduction.csproj" />
+    <ProjectReference Include="..\Addons\BoardGame.Addon.TerritoryTile\BoardGame.Addon.TerritoryTile.csproj" />
   </ItemGroup>
 
 </Project>

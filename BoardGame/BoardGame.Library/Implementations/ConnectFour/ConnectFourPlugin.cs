@@ -9,6 +9,22 @@ namespace BoardGame.Library.Implementations.ConnectFour
     {
         public override string GameType => "connect4";
         public override string DisplayName => "Connect Four";
+        public override string ShortName => "Connect 4";
+        public override string Icon => "🔴";
+        public override string CategoryId => "alignment";
+        public override string CategoryLabel => "Line & Connection";
+        public override string CategoryIcon => "🎯";
+        public override int DefaultWidth => 7;
+        public override int DefaultHeight => 6;
+
+        public override IReadOnlyList<GameGridOption> GridOptions { get; } = new[]
+        {
+            new GameGridOption("7×6 (Standard)", 7, 6),
+            new GameGridOption("6×5 (Quick)", 6, 5),
+            new GameGridOption("8×7 (Expanded)", 8, 7)
+        };
+
+        public override string RulesSummary => "🔴 CONNECT FOUR:\nTake turns dropping discs into columns.\nFirst player to connect 4 discs horizontally, vertically, or diagonally wins!";
 
         public override IReadOnlyList<GameAlias> Aliases { get; } = new[]
         {

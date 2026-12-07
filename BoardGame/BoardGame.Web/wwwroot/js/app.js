@@ -9,15 +9,18 @@ import {
   resolveGameId,
   getGameMeta,
   getCategoryForGame,
+  getActiveCategories,
+  getActiveGames,
+  loadCatalogAndAddons,
   supportsDailyMode,
   supportsSoloMode,
   supportsAiVsAiMode,
   supportsHeadToHeadMode
-} from './game-registry.js';
+} from './game-registry.js?v=2';
 import { initAudio, playSoundEffect, triggerHaptic, startConfetti as runConfetti } from './audio-fx.js';
 import { renderSimpleQR } from './qr.js';
 import { getStats, saveStats, unlockTrophy, recordGameResult as recordStatsResult, renderStatsUI as renderStatsPanel } from './stats.js';
-import { createBoardRenderer } from './renderers.js?v=4';
+import { createBoardRenderer } from './renderers.js?v=5';
 import { offlineEngine } from './offline-engine.js';
 import {
   normalizeServerBase,
@@ -507,6 +510,86 @@ import {
       variantDescHint.textContent = activeOpt.desc;
     }
     syncPillGroupSelect(groupVariant);
+  }
+
+  function renderCatalogControls() {
+    const categories = getActiveCategories();
+    const games = getActiveGames();
+
+    const makeCategoryBtn = (cat, active) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pill-btn' + (active ? ' active' : '');
+      btn.dataset.category = cat.id;
+      btn.innerHTML = `<span class="pill-icon">${escapeHtml(cat.icon || '🎮')}</span><span>${escapeHtml(cat.label)}</span>`;
+      return btn;
+    };
+
+    const makeGameBtn = (game, attrName, active) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pill-btn' + (active ? ' active' : '');
+      btn.dataset[attrName] = game.id;
+      btn.dataset.category = game.category;
+      btn.innerHTML = `<span class="pill-icon">${escapeHtml(game.icon || '🎲')}</span><span>${escapeHtml(game.shortName || game.name)}</span>`;
+      return btn;
+    };
+
+    const catGroup = document.getElementById('group-game-category');
+    if (catGroup) {
+      catGroup.innerHTML = '';
+      categories.forEach((cat, idx) => catGroup.appendChild(makeCategoryBtn(cat, idx === 0)));
+    }
+
+    const gameGroup = document.getElementById('group-game');
+    if (gameGroup) {
+      gameGroup.innerHTML = '';
+      games.forEach(g => gameGroup.appendChild(makeGameBtn(g, 'game', g.id === selectedGame)));
+    }
+
+    const favCatGroup = document.getElementById('group-setting-fav-category');
+    if (favCatGroup) {
+      favCatGroup.innerHTML = '';
+      categories.forEach((cat, idx) => favCatGroup.appendChild(makeCategoryBtn(cat, idx === 0)));
+    }
+
+    const favGroup = document.getElementById('group-setting-fav');
+    if (favGroup) {
+      favGroup.innerHTML = '';
+      games.forEach(g => favGroup.appendChild(makeGameBtn(g, 'fav', g.id === clientFavGame)));
+    }
+
+    const lbFilterGroup = document.getElementById('group-lb-filter');
+    if (lbFilterGroup) {
+      lbFilterGroup.innerHTML = '';
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = 'pill-btn active';
+      allBtn.dataset.lbGame = 'all';
+      allBtn.dataset.lbMode = 'all';
+      allBtn.textContent = 'All Games';
+      lbFilterGroup.appendChild(allBtn);
+
+      games.filter(g => g.supportsDaily).forEach(g => {
+        const dBtn = document.createElement('button');
+        dBtn.type = 'button';
+        dBtn.className = 'pill-btn';
+        dBtn.dataset.lbGame = g.id;
+        dBtn.dataset.lbMode = 'daily';
+        dBtn.textContent = `${g.icon || '📅'} Daily ${g.shortName || g.name}`;
+        lbFilterGroup.appendChild(dBtn);
+      });
+
+      games.forEach(g => {
+        const gBtn = document.createElement('button');
+        gBtn.type = 'button';
+        gBtn.className = 'pill-btn';
+        gBtn.dataset.lbGame = g.id;
+        gBtn.dataset.lbMode = 'all';
+        gBtn.textContent = `${g.icon || '🎲'} ${g.shortName || g.name}`;
+        lbFilterGroup.appendChild(gBtn);
+      });
+    }
   }
 
   // Game Category Filtering
@@ -2750,22 +2833,28 @@ import {
       });
     });
 
-    // Settings Fav Game Category pills
-    document.querySelectorAll('#group-setting-fav-category .pill-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+    // Settings Fav Game Category pills (event delegation)
+    const settingFavCatGroup = document.getElementById('group-setting-fav-category');
+    if (settingFavCatGroup) {
+      settingFavCatGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
         applySettingFavCategoryFilter(btn.dataset.category, true);
         playSound('tap');
       });
-    });
+    }
 
-    // Settings Fav Game pills
-    document.querySelectorAll('#group-setting-fav .pill-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#group-setting-fav .pill-btn').forEach(b => b.classList.remove('active'));
+    // Settings Fav Game pills (event delegation)
+    const settingFavGroup = document.getElementById('group-setting-fav');
+    if (settingFavGroup) {
+      settingFavGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        settingFavGroup.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         updateSettingModeOptionsForGame(btn.dataset.fav);
       });
-    });
+    }
 
     // Settings Default Play Mode pills
     document.querySelectorAll('#group-setting-mode .pill-btn').forEach(btn => {
@@ -2903,27 +2992,33 @@ import {
       openGameSetupModal();
     });
 
-    // Category selections in menu
-    document.querySelectorAll('#group-game-category .pill-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+    // Category selections in menu (event delegation)
+    const gameCategoryGroup = document.getElementById('group-game-category');
+    if (gameCategoryGroup) {
+      gameCategoryGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
         applyGameCategoryFilter(btn.dataset.category, true);
         playSound('tap');
       });
-    });
+    }
 
-    // Pill selections in menu
-    document.querySelectorAll('#group-game .pill-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#group-game .pill-btn').forEach(b => b.classList.remove('active'));
+    // Pill selections in menu (event delegation)
+    const gamePillGroup = document.getElementById('group-game');
+    if (gamePillGroup) {
+      gamePillGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        gamePillGroup.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         selectedGame = btn.dataset.game;
         updateModeOptionsForGame(selectedGame);
         updateVariantPills(selectedGame);
         updateGridSizePills(selectedGame);
-        syncPillGroupSelect(document.getElementById('group-game'));
+        syncPillGroupSelect(gamePillGroup);
         playSound('tap');
       });
-    });
+    }
 
     document.querySelectorAll('#group-mode .pill-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -3096,16 +3191,19 @@ import {
         createSession('sudoku', 'daily', 'smart', clientPlayerName || 'Player 1', 'Daily Challenge', true, null, null, 0);
       });
     }
-    document.querySelectorAll('#group-lb-filter .pill-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+    const lbFilterGroup = document.getElementById('group-lb-filter');
+    if (lbFilterGroup) {
+      lbFilterGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
         lbFilterGame = btn.dataset.lbGame || 'all';
         lbFilterMode = btn.dataset.lbMode || 'all';
-        document.querySelectorAll('#group-lb-filter .pill-btn').forEach(b => b.classList.remove('active'));
+        lbFilterGroup.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         playSound('tap');
         fetchLeaderboard();
       });
-    });
+    }
     if (tabLbScores && tabLbPlayers) {
       tabLbScores.addEventListener('click', () => {
         lbActiveTab = 'scores';
@@ -3246,6 +3344,16 @@ import {
     applyTheme(clientTheme, clientBoardTheme, clientPieceTheme);
     if (inputP1) inputP1.value = clientPlayerName;
     updateSoundUI();
+
+    await loadCatalogAndAddons({ serverBase: clientServerUrl, forceOffline: shouldForceOffline() });
+    if (!GAME_REGISTRY[clientFavGame]) {
+      clientFavGame = Object.keys(GAME_REGISTRY)[0] || 'connect4';
+    }
+    if (!GAME_REGISTRY[selectedGame]) {
+      selectedGame = clientFavGame;
+    }
+    renderCatalogControls();
+
     setupEvents();
     selectedDiff = clientDefaultDiff;
     selectedTimerSeconds = clientDefaultTimer;

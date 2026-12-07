@@ -9,6 +9,20 @@ namespace BoardGame.Library.Implementations.Checkers
     {
         public override string GameType => "checkers";
         public override string DisplayName => "Checkers";
+        public override string ShortName => "Checkers";
+        public override string Icon => "👑";
+        public override string CategoryId => "strategy";
+        public override string CategoryLabel => "Strategy & Capture";
+        public override string CategoryIcon => "♟️";
+        public override int DefaultWidth => 8;
+        public override int DefaultHeight => 8;
+
+        public override IReadOnlyList<GameGridOption> GridOptions { get; } = new[]
+        {
+            new GameGridOption("8×8 (Standard)", 8, 8)
+        };
+
+        public override string RulesSummary => "👑 CHECKERS:\nMove diagonally forward, jump opponent pieces to capture, and reach the far rank to crown a King!";
 
         public override IReadOnlyList<GameAlias> Aliases { get; } = new[]
         {

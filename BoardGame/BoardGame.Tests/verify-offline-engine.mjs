@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { loadAllNodeAddons } from './js/load-node-addons.mjs';
 import { OfflineSessionManager } from '../BoardGame.Web/wwwroot/js/offline-engine.js';
+
+await loadAllNodeAddons();
 import {
   WORDLE_ANSWERS,
   getDailyWordleAnswer,

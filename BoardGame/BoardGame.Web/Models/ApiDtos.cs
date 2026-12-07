@@ -137,5 +137,6 @@ public record SessionStateDto(
     List<string>? Player2Rack = null,
     int TileBagCount = 0,
     string[][]? BonusGrid = null,
-    string Variant = "standard"
+    string Variant = "standard",
+    Dictionary<string, string>? ExtraState = null
 );

@@ -1,0 +1,15 @@
+{
+  "id": "race-dice",
+  "name": "Race & Dice Pack",
+  "version": "1.0.0",
+  "description": "Backgammon and 2-Player Ludo.",
+  "assembly": "BoardGame.Addon.RaceDice.dll",
+  "enabledByDefault": true,
+  "scripts": [
+    "js/backgammon.js",
+    "js/ludo.js"
+  ],
+  "styles": [
+    "css/race-dice.css"
+  ]
+}

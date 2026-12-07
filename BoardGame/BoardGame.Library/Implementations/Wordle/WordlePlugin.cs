@@ -9,9 +9,18 @@ namespace BoardGame.Library.Implementations.Wordle
     {
         public override string GameType => "wordle";
         public override string DisplayName => "Wordle";
+        public override string ShortName => "Wordle";
+        public override string Icon => "🟩";
+        public override string CategoryId => "puzzles";
+        public override string CategoryLabel => "Word & Puzzles";
+        public override string CategoryIcon => "🧩";
+        public override int DefaultWidth => 5;
+        public override int DefaultHeight => 6;
         public override bool IsSoloOnlyPuzzle => true;
         public override bool SupportsUndo => false;
         public override bool IncrementGameNumberOnDailyReset => true;
+
+        public override string RulesSummary => "🟩 WORDLE:\nGuess the 5-letter secret word in 6 tries. Green = right spot, Yellow = wrong spot.";
 
         public override IReadOnlyList<GameAlias> Aliases { get; } = new[]
         {

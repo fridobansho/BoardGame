@@ -2,6 +2,7 @@ namespace BoardGame.Tests.Implementations
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
     using BoardGame.Library.Implementations;
     using BoardGame.Library.Implementations.Checkers;
     using BoardGame.Library.Implementations.Chomp;
@@ -18,8 +19,11 @@ namespace BoardGame.Tests.Implementations
         [Test]
         public void RegisterAllBuiltInPlugins()
         {
-            var plugins = GamePluginRegistry.Default.GetAllPlugins();
-            plugins.Count.ShouldBe(12);
+            var plugins = GamePluginRegistry.CreateCoreRegistry().GetAllPlugins();
+            plugins.Count.ShouldBe(5);
+            plugins.Select(p => p.GameType).ShouldBe(
+                new[] { "connect4", "tictactoe", "checkers", "sudoku", "wordle" },
+                ignoreOrder: true);
         }
 
         [Test]

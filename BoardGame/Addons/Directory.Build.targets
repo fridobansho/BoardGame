@@ -1,0 +1,16 @@
+<Project>
+  <Target Name="StageAddonPack" AfterTargets="Build" Condition="'$(AddonPackId)' != ''">
+    <PropertyGroup>
+      <AddonStageDir>$(MSBuildThisFileDirectory)..\..\addons\$(AddonPackId)\</AddonStageDir>
+    </PropertyGroup>
+    <MakeDir Directories="$(AddonStageDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(AddonStageDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\addon.manifest.json" DestinationFolder="$(AddonStageDir)" Condition="Exists('$(MSBuildProjectDirectory)\addon.manifest.json')" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <_AddonWwwRoot Include="$(MSBuildProjectDirectory)\wwwroot\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AddonWwwRoot)" DestinationFiles="@(_AddonWwwRoot->'$(AddonStageDir)wwwroot\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\BoardGame.Web\wwwroot\js\games\shared.js" DestinationFolder="$(AddonStageDir)wwwroot\js\" Condition="Exists('$(MSBuildProjectDirectory)\wwwroot\js')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\BoardGame.Web\wwwroot\js\offline-dictionaries.js" DestinationFolder="$(AddonStageDir)wwwroot\" Condition="'$(AddonPackId)' == 'classic-puzzles'" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
