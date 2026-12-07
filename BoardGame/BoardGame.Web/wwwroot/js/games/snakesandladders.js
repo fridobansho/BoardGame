@@ -188,7 +188,9 @@ export default {
     const p2Sq = session.player2GamePoints || 0;
     const statusPill = document.createElement('div');
     statusPill.className = 'sl-positions';
-    statusPill.innerHTML = `<span class="sl-pos-tag p1">🔴 Sq ${p1Sq}</span><span class="sl-pos-tag p2">🟡 Sq ${p2Sq}</span>`;
+    statusPill.innerHTML =
+      `<span class="sl-pos-tag p1"><span class="sl-token p1"></span> ${p1Sq > 0 ? 'Sq ' + p1Sq : 'Start'}</span>` +
+      `<span class="sl-pos-tag p2"><span class="sl-token p2"></span> ${p2Sq > 0 ? 'Sq ' + p2Sq : 'Start'}</span>`;
     controls.appendChild(statusPill);
 
     const rollBtn = document.createElement('button');
@@ -199,7 +201,7 @@ export default {
       : '🏁 Finished';
     rollBtn.disabled = !canInteract;
     rollBtn.addEventListener('click', () => {
-      if (canInteract) ctx.makeMove(0, 0);
+      if (canInteract) ctx.submitMove(0, 0);
     });
     controls.appendChild(rollBtn);
     wrap.appendChild(controls);
@@ -252,7 +254,7 @@ export default {
 
         if (canInteract) {
           cell.style.cursor = 'pointer';
-          cell.addEventListener('click', () => ctx.makeMove(0, 0));
+          cell.addEventListener('click', () => ctx.submitMove(0, 0));
         }
         gridEl.appendChild(cell);
       }

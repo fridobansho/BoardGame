@@ -1202,6 +1202,9 @@
 }
 
 .sl-pos-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 0.85rem;
   font-weight: 700;
   padding: 4px 10px;
