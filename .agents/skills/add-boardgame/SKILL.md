@@ -7,27 +7,24 @@ description: >-
 
 # Adding a New Game or Mode to BoardGame
 
-## 1. Engine & Plugin (`BoardGame.Addons` or `BoardGame.Library`)
-1. Place expansion games under `BoardGame/Addons/BoardGame.Addon.<Pack>/Implementations/<GameName>/` (core built-in games live in `BoardGame.Library`, registered in `GamePluginRegistry.CreateCoreRegistry()`).
-2. Implement `IMoveGameLogic` (and optional `IScoredGameLogic`, `ICustomStateGameLogic`, `ITurnFlowGameLogic`, `IGameViewStateProvider`, `ILegalMoveProvider`, `ITerminalStateGameLogic`, `IPostMoveInfoProvider`).
-3. Implement `IGamePlugin` via `GamePluginBase`:
-   - Set `GameType`, `DisplayName`, `ShortName`, `Icon`, `CategoryId`, `CategoryLabel`, `CategoryIcon`, `PackId`, `PackName`, `IsBuiltIn`, `DefaultWidth`, `DefaultHeight`, `SupportsSolo`, `SupportsDaily`, `SupportsHeadToHead`, `Variants`, `GridOptions`, and `RulesSummary`.
-   - Override `TryParseMove`, `CreateGame`, and `CreateSmartAiPlayer` as needed (no per-game switch is needed in `GameSession.cs`).
-4. Add the pack's JS/CSS paths to `addon.manifest.json` (`Directory.Build.targets` stages DLLs, manifests, `wwwroot/`, and `shared.js` into `addons/<pack-id>/` on build).
+## 1. Engine Implementation (`BoardGame.Library`)
+1. Add game logic under `BoardGame/BoardGame.Library/Implementations/<GameName>/`:
+   - Implement `IMoveGameLogic` (supporting `Location`, `PieceMove`, `WordMove`, or `SudokuMove`).
+   - Implement optional capability interfaces as needed: `IScoredGameLogic`, `ICustomStateGameLogic`, `ITurnFlowGameLogic` (extra turns/passes), `ILegalMoveProvider`, `IGameViewStateProvider` (racks/redacted state), and `IPostMoveInfoProvider` (post-move text/coords for stochastic/dice games).
+2. Add a `<GameName>Plugin : GamePluginBase` and register it in `GamePluginRegistry.CreateDefaultRegistry()` (`BoardGame/BoardGame.Library/Implementations/GamePluginRegistry.cs`). `GameSession` and `GameFactory` resolve plugins automatically—do not add per-game `switch` branches in `GameSession.cs`.
 
-## 2. Frontend Plugin & Offline Parity
-1. Create `wwwroot/js/<game>.js` in the addon (or `BoardGame.Web/wwwroot/js/games/` for core) exporting `default { meta, engine, render }`:
-   - `meta.category` **must** match the C# `CategoryId` (e.g., `puzzles`, `race`, `card`, `deduction`, `territory`).
-   - `engine` hooks for `offline-engine.js`: `normalizeConfig`, `initializeBoard(s)`, `isValidLoc` / `validateSpecialMove(s, playerIndex, req, playerName)`, `applyPreparedMove(s, playerIndex, move)`, `shouldKeepTurn(s)`, `getWinners(s)`, `selectAiMove(s, playerIndex, isSmart)`.
-   - `shared.js` signatures: `randInt(max)` (single bound, not `(min, max)`) and `getDailySeedInt(new Date(), salt)`.
-2. Do **not** hardcode category/game pills in `index.html` or renderers in `renderers.js` — `GET /api/catalog`, `game-registry.js`, and `app.js` render them dynamically.
-3. Bump `?v=N` on any modified static imports (`index.html`, `style.css`, `app.js`).
+## 2. Frontend Plugin & UI (`BoardGame.Web/wwwroot`)
+1. Create `BoardGame/BoardGame.Web/wwwroot/js/games/<id>.js` exporting `{ meta, engine, render }`, and register it in `BUILTIN_PLUGINS` in `BoardGame/BoardGame.Web/wwwroot/js/game-registry.js`:
+   - Implement `engine.getPostMoveInfo(s, playerIndex)` if move text/coordinates are determined during `applyPreparedMove` (e.g., dice rolls).
+   - In `render(session, ctx)`, gate interactive actions with `session.status === 'InProgress' && !session.isAiTurn && !ctx.isSpectator && ctx.replayIndex === null`, and dispatch moves via `ctx.submitMove(x, y)`, `ctx.submitPieceMove(...)`, or `ctx.submitWordMove(...)` (never `ctx.makeMove`).
+   - For games where tokens start off-board (`pos === 0`), render starting token indicators in the HUD/controls from turn 0.
+2. Add the game pill button (with matching `data-category`) to `#group-game`, `#group-setting-fav`, and `#group-lb-filter` in `BoardGame/BoardGame.Web/wwwroot/index.html` (and add any new category pill to `#group-game-category` and `#group-setting-fav-category`).
+3. Add styles in `BoardGame/BoardGame.Web/wwwroot/css/games.css` and bump `?v=N` on changed imports (`games.css` in `style.css`, and `style.css` / `app.js` in `index.html`).
 
 ## 3. Verification
-1. Add unit, `GameSession`, and `GameComplianceShould` tests in `BoardGame/BoardGame.Tests/` (`TestAddonSetup.cs` loads staged addons automatically) and offline tests in `BoardGame/BoardGame.Tests/js/offline-engine.test.mjs`.
+1. Add unit/session tests in `BoardGame/BoardGame.Tests/Implementations/<GameName>/`, add a `TestCase` in `GameComplianceShould.cs`, and update the built-in plugin count in `GamePluginRegistryShould.cs` and `BoardGame/BoardGame.Tests/js/client-modules.test.mjs`.
 2. Run:
-   - `export PATH="/var/home/david/.dotnet:/home/linuxbrew/.linuxbrew/bin:$PATH"`
-   - `dotnet build BoardGame/BoardGame.sln --configuration Release --no-restore && dotnet test BoardGame/BoardGame.sln --configuration Release --no-build`
-   - `node BoardGame/BoardGame.Tests/verify-offline-engine.mjs && node --test BoardGame/BoardGame.Tests/js/*.test.mjs`
-   - `./build-offline-web.sh`
-3. Restart `boardgame-web.service` (`BypassSandbox: true`) if C# DTOs/addons changed and smoke-test `GET /api/catalog` and `POST /api/session/new`.
+   - `/home/linuxbrew/.linuxbrew/bin/node -c BoardGame/BoardGame.Web/wwwroot/js/app.js`
+   - `PATH="/home/linuxbrew/.linuxbrew/bin:$PATH" node BoardGame/BoardGame.Tests/verify-offline-engine.mjs && PATH="/home/linuxbrew/.linuxbrew/bin:$PATH" node --test BoardGame/BoardGame.Tests/js/*.test.mjs`
+   - `export PATH="/var/home/david/.dotnet:/home/linuxbrew/.linuxbrew/bin:$PATH" && dotnet build BoardGame/BoardGame.sln --configuration Release --no-restore && dotnet test BoardGame/BoardGame.sln --configuration Release --no-build`
+3. Restart `boardgame-web.service` if C# library/DTOs changed, and smoke-test `POST http://localhost:5000/api/session/new` + `/move`.
