@@ -39,6 +39,9 @@ export const GRID_OPTIONS = {};
 
 const loadedScriptUrls = new Set();
 const loadedStyleUrls = new Set();
+let availableAddons = [];
+let availableGamesById = {};
+let lastCatalogSource = 'builtin';
 
 function clearObject(obj) {
   for (const key of Object.keys(obj)) {
@@ -147,6 +150,10 @@ export function getActiveGames() {
   return Object.values(GAME_REGISTRY);
 }
 
+export function getAvailableAddons() {
+  return availableAddons;
+}
+
 function injectStylesheet(href) {
   if (typeof document === 'undefined' || !href || loadedStyleUrls.has(href)) return;
   loadedStyleUrls.add(href);
@@ -176,17 +183,56 @@ async function importAddonScript(url, metaByGameId = {}) {
   }
 }
 
-export async function loadCatalogAndAddons({ serverBase = '', forceOffline = false } = {}) {
+async function loadAddonPackAssets(addon, { base = '', isOfflineBundle = false, metaByGameId = {} } = {}) {
+  for (const stylePath of (addon.styles || [])) {
+    const href = isOfflineBundle ? `./${stylePath.replace(/^\/+/, '')}` : `${base}${stylePath}`;
+    injectStylesheet(href);
+  }
+  for (const scriptPath of (addon.scripts || [])) {
+    try {
+      const url = isOfflineBundle
+        ? new URL(`./${scriptPath.replace(/^\/+/, '')}`, globalThis.location?.href || import.meta.url).href
+        : `${base}${scriptPath}`;
+      await importAddonScript(url, metaByGameId);
+    } catch (err) {
+      console.warn(`Failed to load addon script ${scriptPath}:`, err);
+    }
+  }
+}
+
+export async function ensureGamePackLoaded(gameType, { serverBase = '', forceOffline = false } = {}) {
+  const key = String(gameType || '').trim().toLowerCase();
+  if (!key || GAME_PLUGINS[key]) return true;
+  const serverMeta = availableGamesById[key];
+  const packId = serverMeta?.packId;
+  if (!packId || packId === 'core') return false;
+  const addon = availableAddons.find(a => a.id === packId);
+  if (!addon) return false;
+
   const base = serverBase ? String(serverBase).replace(/\/+$/, '') : '';
+  await loadAddonPackAssets(addon, {
+    base,
+    isOfflineBundle: forceOffline || lastCatalogSource === 'offline-bundle',
+    metaByGameId: availableGamesById
+  });
+  return Boolean(GAME_PLUGINS[key]);
+}
+
+export async function loadCatalogAndAddons({ serverBase = '', forceOffline = false, disabledPacks = [] } = {}) {
+  const base = serverBase ? String(serverBase).replace(/\/+$/, '') : '';
+  const disabledSet = new Set((disabledPacks || []).map(p => String(p).trim().toLowerCase()).filter(Boolean));
 
   if (!forceOffline) {
     try {
       const res = await fetch(`${base}/api/catalog`, { cache: 'no-store' });
       if (res.ok) {
         const catalog = await res.json();
+        lastCatalogSource = 'server';
         resetToBuiltInPlugins();
 
         const serverGamesById = Object.fromEntries((catalog.games || []).map(g => [g.id, g]));
+        availableGamesById = serverGamesById;
+
         // Remove any built-in game not in active server catalog
         for (const id of Object.keys(GAME_REGISTRY)) {
           if (!serverGamesById[id]) {
@@ -207,17 +253,21 @@ export async function loadCatalogAndAddons({ serverBase = '', forceOffline = fal
           CATEGORY_REGISTRY[cat.id] = { id: cat.id, label: cat.label, icon: cat.icon };
         }
 
-        for (const addon of (catalog.addons || [])) {
-          for (const stylePath of (addon.styles || [])) {
-            injectStylesheet(`${base}${stylePath}`);
-          }
-          for (const scriptPath of (addon.scripts || [])) {
-            try {
-              await importAddonScript(`${base}${scriptPath}`, serverGamesById);
-            } catch (err) {
-              console.warn(`Failed to load addon script ${scriptPath}:`, err);
-            }
-          }
+        const gamesByPack = {};
+        for (const g of (catalog.games || [])) {
+          if (!g.packId || g.isBuiltIn) continue;
+          if (!gamesByPack[g.packId]) gamesByPack[g.packId] = [];
+          gamesByPack[g.packId].push({ id: g.id, name: g.shortName || g.name, icon: g.icon });
+        }
+
+        availableAddons = (catalog.addons || []).map(a => ({
+          ...a,
+          games: gamesByPack[a.id] || []
+        }));
+
+        for (const addon of availableAddons) {
+          if (disabledSet.has(String(addon.id).toLowerCase())) continue;
+          await loadAddonPackAssets(addon, { base, isOfflineBundle: false, metaByGameId: serverGamesById });
         }
 
         return { source: 'server', catalog };
@@ -232,18 +282,12 @@ export async function loadCatalogAndAddons({ serverBase = '', forceOffline = fal
     const res = await fetch('./addons/catalog.json', { cache: 'no-store' });
     if (res.ok) {
       const offlineCatalog = await res.json();
-      for (const addon of (offlineCatalog.addons || [])) {
-        for (const stylePath of (addon.styles || [])) {
-          injectStylesheet(`./${stylePath.replace(/^\/+/, '')}`);
-        }
-        for (const scriptPath of (addon.scripts || [])) {
-          try {
-            const relUrl = new URL(`./${scriptPath.replace(/^\/+/, '')}`, globalThis.location?.href || import.meta.url).href;
-            await importAddonScript(relUrl);
-          } catch (err) {
-            console.warn(`Failed to load offline addon script ${scriptPath}:`, err);
-          }
-        }
+      lastCatalogSource = 'offline-bundle';
+      resetToBuiltInPlugins();
+      availableAddons = (offlineCatalog.addons || []).map(a => ({ ...a, games: a.games || [] }));
+      for (const addon of availableAddons) {
+        if (disabledSet.has(String(addon.id).toLowerCase())) continue;
+        await loadAddonPackAssets(addon, { base: '', isOfflineBundle: true });
       }
       return { source: 'offline-bundle', catalog: offlineCatalog };
     }
@@ -251,6 +295,8 @@ export async function loadCatalogAndAddons({ serverBase = '', forceOffline = fal
     // Core built-in plugins remain active
   }
 
+  lastCatalogSource = 'builtin';
+  availableAddons = [];
   return { source: 'builtin', catalog: null };
 }
 

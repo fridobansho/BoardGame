@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./css/style.css?v=31">
+  <link rel="stylesheet" href="./css/style.css?v=32">
 </head>
 <body>
   <div class="app-container">
@@ -585,6 +585,13 @@
           <small class="setting-hint">Preferred grid size when a game offers multiple sizes.</small>
         </div>
 
+        <!-- 6e. Per-User Addon Packs -->
+        <div class="form-section" id="section-setting-addons">
+          <label class="section-label">Addon Packs (This Device)</label>
+          <div id="group-setting-addons" class="addon-pack-list"></div>
+          <small class="setting-hint">Choose which optional expansion packs appear in your game menu. Core games stay always enabled.</small>
+        </div>
+
         <!-- 6e. Default Turn Timer -->
         <div class="form-section">
           <label class="section-label">Default Turn Timer</label>
@@ -754,7 +761,7 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=35"></script>
+  <script type="module" src="./js/app.js?v=36"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol !== 'file:' && window.location.hostname !== 'appassets.androidplatform.net') {
       navigator.serviceWorker.register('./sw.js').catch(() => {});

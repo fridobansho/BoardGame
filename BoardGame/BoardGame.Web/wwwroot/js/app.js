@@ -11,12 +11,14 @@ import {
   getCategoryForGame,
   getActiveCategories,
   getActiveGames,
+  getAvailableAddons,
+  ensureGamePackLoaded,
   loadCatalogAndAddons,
   supportsDailyMode,
   supportsSoloMode,
   supportsAiVsAiMode,
   supportsHeadToHeadMode
-} from './game-registry.js?v=2';
+} from './game-registry.js?v=3';
 import { initAudio, playSoundEffect, triggerHaptic, startConfetti as runConfetti } from './audio-fx.js';
 import { renderSimpleQR } from './qr.js';
 import { getStats, saveStats, unlockTrophy, recordGameResult as recordStatsResult, renderStatsUI as renderStatsPanel } from './stats.js';
@@ -53,6 +55,14 @@ import {
   let clientBoardTheme = localStorage.getItem('bg_board_theme') || 'auto';
   let clientPieceTheme = localStorage.getItem('bg_piece_theme') || 'auto';
   let clientFavGame = resolveGameId(localStorage.getItem('bg_fav_game')) || 'connect4';
+  let clientDisabledPacks = (() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('bg_disabled_packs') || '[]');
+      return Array.isArray(raw) ? raw.map(String) : [];
+    } catch (_) {
+      return [];
+    }
+  })();
   let clientDefaultMode = localStorage.getItem('bg_default_mode') || 'pass-and-play';
   let clientDefaultRole = localStorage.getItem('bg_default_role') || 'play';
   let clientSoundPack = localStorage.getItem('bg_sound_pack') || 'arcade';
@@ -588,6 +598,29 @@ import {
         gBtn.dataset.lbMode = 'all';
         gBtn.textContent = `${g.icon || '🎲'} ${g.shortName || g.name}`;
         lbFilterGroup.appendChild(gBtn);
+      });
+    }
+
+    const addonsGroup = document.getElementById('group-setting-addons');
+    const addonsSection = document.getElementById('section-setting-addons');
+    if (addonsGroup) {
+      const addons = getAvailableAddons();
+      if (addonsSection) addonsSection.classList.toggle('hidden', addons.length === 0);
+      addonsGroup.innerHTML = '';
+      const disabledSet = new Set(clientDisabledPacks.map(p => String(p).toLowerCase()));
+      addons.forEach(pack => {
+        const row = document.createElement('label');
+        row.className = 'addon-pack-row';
+        const gamesList = (pack.games || []).map(g => `${g.icon || ''} ${g.name}`).join(', ');
+        const descText = gamesList || pack.description || 'Optional expansion pack';
+        row.innerHTML = `
+          <div class="addon-pack-info">
+            <span class="addon-pack-title">${escapeHtml(pack.name || pack.id)}</span>
+            <span class="addon-pack-desc">${escapeHtml(descText)}</span>
+          </div>
+          <input type="checkbox" class="addon-pack-toggle" data-pack-id="${escapeHtml(pack.id)}" ${disabledSet.has(String(pack.id).toLowerCase()) ? '' : 'checked'}>
+        `;
+        addonsGroup.appendChild(row);
       });
     }
   }
@@ -1336,11 +1369,50 @@ import {
       clientFavGame = fav;
       selectedGame = fav;
       localStorage.setItem('bg_fav_game', fav);
-      document.querySelectorAll('#group-game .pill-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.game === fav);
+    }
+
+    const packToggles = document.querySelectorAll('#group-setting-addons .addon-pack-toggle');
+    if (packToggles.length > 0) {
+      const nextDisabled = [];
+      packToggles.forEach(cb => {
+        if (!cb.checked && cb.dataset.packId) {
+          nextDisabled.push(cb.dataset.packId);
+        }
       });
-      applyGameCategoryFilter(getCategoryForGame(fav), false);
-      updateGridSizePills(fav);
+      const prevKey = JSON.stringify([...clientDisabledPacks].sort());
+      const nextKey = JSON.stringify([...nextDisabled].sort());
+      clientDisabledPacks = nextDisabled;
+      localStorage.setItem('bg_disabled_packs', JSON.stringify(clientDisabledPacks));
+      if (prevKey !== nextKey) {
+        loadCatalogAndAddons({
+          serverBase: clientServerUrl,
+          forceOffline: shouldForceOffline(),
+          disabledPacks: clientDisabledPacks
+        }).then(() => {
+          if (!GAME_REGISTRY[clientFavGame]) {
+            clientFavGame = Object.keys(GAME_REGISTRY)[0] || 'connect4';
+            localStorage.setItem('bg_fav_game', clientFavGame);
+          }
+          if (!GAME_REGISTRY[selectedGame]) {
+            selectedGame = clientFavGame;
+          }
+          renderCatalogControls();
+          applyGameCategoryFilter(getCategoryForGame(selectedGame), false);
+          applySettingFavCategoryFilter(getCategoryForGame(clientFavGame), false);
+          updateModeOptionsForGame(selectedGame);
+          updateVariantPills(selectedGame);
+          updateGridSizePills(selectedGame);
+          syncAllResponsiveSelects();
+        });
+      }
+    }
+
+    if (GAME_REGISTRY[clientFavGame]) {
+      document.querySelectorAll('#group-game .pill-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.game === clientFavGame);
+      });
+      applyGameCategoryFilter(getCategoryForGame(clientFavGame), false);
+      updateGridSizePills(clientFavGame);
     }
 
     const activeModeBtn = document.querySelector('#group-setting-mode .pill-btn.active');
@@ -2258,6 +2330,17 @@ import {
   function onSessionUpdated(rawSession) {
     const session = normalizeSession(rawSession);
     if (!session) return;
+
+    if (session.gameType && !GAME_REGISTRY[session.gameType]) {
+      ensureGamePackLoaded(session.gameType, {
+        serverBase: clientServerUrl,
+        forceOffline: shouldForceOffline()
+      }).then(loaded => {
+        if (loaded && currentSession && currentSession.id === session.id) {
+          renderBoard(currentSession);
+        }
+      });
+    }
 
     if (isOfflineSession(session)) {
       setConnectionStatus('offline');
@@ -3345,7 +3428,16 @@ import {
     if (inputP1) inputP1.value = clientPlayerName;
     updateSoundUI();
 
-    await loadCatalogAndAddons({ serverBase: clientServerUrl, forceOffline: shouldForceOffline() });
+    await loadCatalogAndAddons({
+      serverBase: clientServerUrl,
+      forceOffline: shouldForceOffline(),
+      disabledPacks: clientDisabledPacks
+    });
+    const savedFav = resolveGameId(localStorage.getItem('bg_fav_game'));
+    if (savedFav && GAME_REGISTRY[savedFav]) {
+      clientFavGame = savedFav;
+      selectedGame = savedFav;
+    }
     if (!GAME_REGISTRY[clientFavGame]) {
       clientFavGame = Object.keys(GAME_REGISTRY)[0] || 'connect4';
     }

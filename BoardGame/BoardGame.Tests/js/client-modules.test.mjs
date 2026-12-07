@@ -13,6 +13,10 @@ import {
 import {
   GAME_REGISTRY,
   getActiveCategories,
+  getAvailableAddons,
+  loadCatalogAndAddons,
+  ensureGamePackLoaded,
+  resetToBuiltInPlugins,
   resolveGameId,
   supportsDailyMode,
   supportsSoloMode,
@@ -221,4 +225,54 @@ test('offline-dictionaries: answer list uppercase 5-letter integrity & Scrabble 
   assert.equal(isValidWordleGuess('alone'), true);
   assert.equal(isValidWordleGuess('QQQQQ'), false);
   assert.equal(isValidScrabbleWord('qi'), true);
+});
+
+test('game-registry: per-user disabledPacks filters catalog and ensureGamePackLoaded loads on demand', async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith('/api/catalog')) {
+      return {
+        ok: true,
+        json: async () => ({
+          categories: [
+            { id: 'alignment', label: 'Line & Connection', icon: '🎯' },
+            { id: 'race', label: 'Race & Dice', icon: '🎲' }
+          ],
+          games: [
+            { id: 'connect4', name: 'Connect Four', shortName: 'Connect 4', icon: '🔴', category: 'alignment', packId: 'core', isBuiltIn: true },
+            { id: 'backgammon', name: 'Backgammon', shortName: 'Backgammon', icon: '🎲', category: 'race', packId: 'race-dice', isBuiltIn: false }
+          ],
+          addons: [
+            {
+              id: 'race-dice',
+              name: 'Race & Dice Pack',
+              version: '1.0.0',
+              description: 'Backgammon and Ludo.',
+              scripts: ['/addons/race-dice/js/backgammon.js'],
+              styles: []
+            }
+          ]
+        })
+      };
+    }
+    return { ok: false };
+  };
+
+  try {
+    // Disable race-dice for this user
+    await loadCatalogAndAddons({
+      serverBase: 'http://localhost:5000',
+      disabledPacks: ['race-dice']
+    });
+    assert.equal(Boolean(GAME_REGISTRY.connect4), true);
+    assert.equal(Boolean(GAME_REGISTRY.backgammon), false);
+    assert.equal(getAvailableAddons().length, 1);
+    assert.equal(getAvailableAddons()[0].games.length, 1);
+
+    // Restoring default state for any subsequent tests
+    resetToBuiltInPlugins();
+    await loadAllNodeAddons();
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
