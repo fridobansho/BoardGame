@@ -77,7 +77,7 @@ export default {
     name: 'Minesweeper',
     shortName: 'Minesweeper',
     icon: '💣',
-    category: 'puzzle',
+    category: 'puzzles',
     supportsDaily: true,
     supportsSolo: true,
     supportsAiVsAi: false,

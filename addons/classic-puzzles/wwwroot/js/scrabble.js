@@ -342,7 +342,7 @@ export default {
     name: 'Scrabble',
     shortName: 'Scrabble',
     icon: '🔤',
-    category: 'word',
+    category: 'puzzles',
     supportsDaily: false,
     supportsSolo: false,
     supportsHeadToHead: true,

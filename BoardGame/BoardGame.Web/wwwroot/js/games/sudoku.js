@@ -137,7 +137,7 @@ export default {
     name: 'Sudoku',
     shortName: 'Sudoku',
     icon: '🔢',
-    category: 'puzzle',
+    category: 'puzzles',
     supportsDaily: true,
     supportsSolo: true,
     supportsAiVsAi: false,

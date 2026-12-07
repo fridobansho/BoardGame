@@ -7,7 +7,7 @@ export default {
     name: 'Wordle',
     shortName: 'Wordle',
     icon: '🟩',
-    category: 'word',
+    category: 'puzzles',
     supportsDaily: true,
     supportsSolo: true,
     supportsAiVsAi: false,

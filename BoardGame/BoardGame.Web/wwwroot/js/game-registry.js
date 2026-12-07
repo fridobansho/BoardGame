@@ -53,6 +53,7 @@ export function registerGamePlugin(plugin, overrides = {}) {
   if (!plugin || !plugin.meta || !plugin.meta.id) return;
   const meta = {
     ...plugin.meta,
+    ...(overrides.category ? { category: overrides.category } : {}),
     ...(overrides.categoryLabel ? { categoryLabel: overrides.categoryLabel } : {}),
     ...(overrides.categoryIcon ? { categoryIcon: overrides.categoryIcon } : {}),
     ...(overrides.packId ? { packId: overrides.packId } : {}),
@@ -173,6 +174,7 @@ async function importAddonScript(url, metaByGameId = {}) {
     if (plugin?.meta?.id) {
       const serverMeta = metaByGameId[plugin.meta.id];
       registerGamePlugin(plugin, serverMeta ? {
+        category: serverMeta.category,
         categoryLabel: serverMeta.categoryLabel,
         categoryIcon: serverMeta.categoryIcon,
         packId: serverMeta.packId,
@@ -240,6 +242,7 @@ export async function loadCatalogAndAddons({ serverBase = '', forceOffline = fal
           } else {
             const sg = serverGamesById[id];
             registerGamePlugin(GAME_PLUGINS[id], {
+              category: sg.category,
               categoryLabel: sg.categoryLabel,
               categoryIcon: sg.categoryIcon,
               packId: sg.packId,

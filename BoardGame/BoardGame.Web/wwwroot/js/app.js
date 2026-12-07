@@ -18,7 +18,7 @@ import {
   supportsSoloMode,
   supportsAiVsAiMode,
   supportsHeadToHeadMode
-} from './game-registry.js?v=3';
+} from './game-registry.js?v=4';
 import { initAudio, playSoundEffect, triggerHaptic, startConfetti as runConfetti } from './audio-fx.js';
 import { renderSimpleQR } from './qr.js';
 import { getStats, saveStats, unlockTrophy, recordGameResult as recordStatsResult, renderStatsUI as renderStatsPanel } from './stats.js';
