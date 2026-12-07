@@ -6,6 +6,7 @@
   "assembly": "BoardGame.Addon.ClassicPuzzles.dll",
   "enabledByDefault": true,
   "scripts": [
+    "js/wordle.js",
     "js/scrabble.js",
     "js/minesweeper.js",
     "js/snakesandladders.js"

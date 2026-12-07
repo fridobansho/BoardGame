@@ -7,7 +7,6 @@
   "enabledByDefault": true,
   "scripts": [
     "js/chomp.js",
-    "js/othello.js",
     "js/hex.js",
     "js/mancala.js"
   ],

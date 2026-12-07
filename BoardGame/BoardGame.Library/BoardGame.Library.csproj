@@ -24,9 +24,4 @@
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
-  <ItemGroup>
-    <EmbeddedResource Include="Implementations\Wordle\Data\wordle-answers.txt" />
-    <EmbeddedResource Include="Implementations\Wordle\Data\wordle-guesses.txt" />
-  </ItemGroup>
-
 </Project>

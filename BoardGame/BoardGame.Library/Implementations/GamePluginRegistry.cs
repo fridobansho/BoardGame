@@ -8,9 +8,9 @@ namespace BoardGame.Library.Implementations
     using Checkers;
     using ConnectFour;
     using Interfaces;
+    using Othello;
     using Sudoku;
     using TicTacToe;
-    using Wordle;
 
     /// <summary>
     /// Thread-safe registry for <see cref="IGamePlugin"/> instances, pack metadata, and alias resolution.
@@ -31,9 +31,9 @@ namespace BoardGame.Library.Implementations
             var registry = new GamePluginRegistry();
             registry.Register(new ConnectFourPlugin());
             registry.Register(new TicTacToePlugin());
+            registry.Register(new OthelloPlugin());
             registry.Register(new CheckersPlugin());
             registry.Register(new SudokuPlugin());
-            registry.Register(new WordlePlugin());
             return registry;
         }
 

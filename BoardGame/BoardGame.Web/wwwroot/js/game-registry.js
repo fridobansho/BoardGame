@@ -4,16 +4,16 @@
 
 import connect4 from './games/connect4.js';
 import tictactoe from './games/tictactoe.js';
+import othello from './games/othello.js';
 import checkers from './games/checkers.js';
 import sudoku from './games/sudoku.js';
-import wordle from './games/wordle.js';
 
 export const BUILTIN_PLUGINS = [
   connect4,
   tictactoe,
+  othello,
   checkers,
-  sudoku,
-  wordle
+  sudoku
 ];
 
 const DEFAULT_CATEGORIES = {

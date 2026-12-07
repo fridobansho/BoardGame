@@ -14,6 +14,9 @@ namespace BoardGame.Library.Implementations.Wordle
         public override string CategoryId => "puzzles";
         public override string CategoryLabel => "Word & Puzzles";
         public override string CategoryIcon => "🧩";
+        public override string PackId => "classic-puzzles";
+        public override string PackName => "Classic Puzzles & Board Pack";
+        public override bool IsBuiltIn => false;
         public override int DefaultWidth => 5;
         public override int DefaultHeight => 6;
         public override bool IsSoloOnlyPuzzle => true;

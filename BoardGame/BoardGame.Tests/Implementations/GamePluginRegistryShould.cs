@@ -22,7 +22,7 @@ namespace BoardGame.Tests.Implementations
             var plugins = GamePluginRegistry.CreateCoreRegistry().GetAllPlugins();
             plugins.Count.ShouldBe(5);
             plugins.Select(p => p.GameType).ShouldBe(
-                new[] { "connect4", "tictactoe", "checkers", "sudoku", "wordle" },
+                new[] { "connect4", "tictactoe", "othello", "checkers", "sudoku" },
                 ignoreOrder: true);
         }
 

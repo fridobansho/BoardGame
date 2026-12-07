@@ -13,9 +13,9 @@ namespace BoardGame.Library.Implementations.Othello
         public override string CategoryId => "strategy";
         public override string CategoryLabel => "Strategy & Capture";
         public override string CategoryIcon => "♟️";
-        public override string PackId => "classic-strategy";
-        public override string PackName => "Classic Strategy Pack";
-        public override bool IsBuiltIn => false;
+        public override string PackId => "core";
+        public override string PackName => "Core Pack";
+        public override bool IsBuiltIn => true;
         public override int DefaultWidth => 8;
         public override int DefaultHeight => 8;
 
