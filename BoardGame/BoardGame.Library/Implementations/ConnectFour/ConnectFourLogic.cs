@@ -5,7 +5,7 @@ namespace BoardGame.Library.Implementations.ConnectFour
     using System.Collections.Generic;
     using System.Linq;
 
-    public class ConnectFourLogic : IGameLogic
+    public class ConnectFourLogic : IGameLogic, ILegalMoveProvider, IResolvedMoveGameLogic, ITerminalStateGameLogic
     {
         public const int DefaultWidth = 7;
         public const int DefaultHeight = 6;
@@ -168,6 +168,50 @@ namespace BoardGame.Library.Implementations.ConnectFour
             }
 
             return Enumerable.Empty<IPlayer>();
+        }
+
+        public IReadOnlyList<IMove> GetLegalMoves(IBoard board, IPlayer player)
+        {
+            if (board == null) throw new ArgumentNullException(nameof(board));
+            var moves = new List<IMove>();
+            for (int x = 0; x < board.Width; x++)
+            {
+                var loc = new Location(x, 0);
+                if (IsValidMove(board, loc))
+                {
+                    moves.Add(loc);
+                }
+            }
+            return moves;
+        }
+
+        public IMove ResolveMove(IBoard board, IPlayer player, IMove move)
+        {
+            if (board == null || move is not ILocation loc) return move;
+            if (loc.X < 0 || loc.X >= board.Width) return move;
+            for (int r = board.Height - 1; r >= 0; r--)
+            {
+                if (board.PieceAt(loc.X, r).Value == BlankPiece.BlankValue)
+                {
+                    return new Location(loc.X, r);
+                }
+            }
+            return move;
+        }
+
+        public bool TryGetTerminalState(IBoard board, IEnumerable<IPlayer> players, out GameTerminalOutcome outcome)
+        {
+            if (board == null) throw new ArgumentNullException(nameof(board));
+            for (int x = 0; x < board.Width; x++)
+            {
+                if (board.PieceAt(x, 0).Value == BlankPiece.BlankValue)
+                {
+                    outcome = default;
+                    return false;
+                }
+            }
+            outcome = new GameTerminalOutcome(IsDraw: true);
+            return true;
         }
     }
 }

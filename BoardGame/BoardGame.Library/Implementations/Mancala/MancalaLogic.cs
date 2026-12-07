@@ -5,7 +5,7 @@ namespace BoardGame.Library.Implementations.Mancala
     using System.Linq;
     using Interfaces;
 
-    public class MancalaLogic : IMoveGameLogic, IScoredGameLogic, ICustomStateGameLogic
+    public class MancalaLogic : IMoveGameLogic, IScoredGameLogic, ICustomStateGameLogic, ITurnFlowGameLogic
     {
         public const int PitCountPerSide = 6;
 
@@ -260,6 +260,12 @@ namespace BoardGame.Library.Implementations.Mancala
             {
                 LastMoveEarnedExtraTurn = val == "1";
             }
+        }
+
+        public bool ShouldKeepTurn(IBoard board, IPlayer activePlayer, IPlayer nextPlayer, out string turnMessage)
+        {
+            turnMessage = null;
+            return LastMoveEarnedExtraTurn;
         }
     }
 }

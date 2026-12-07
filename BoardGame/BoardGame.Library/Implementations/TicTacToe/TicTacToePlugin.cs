@@ -1,0 +1,55 @@
+namespace BoardGame.Library.Implementations.TicTacToe
+{
+    using System.Collections.Generic;
+    using Interfaces;
+
+    /// <summary>Plugin definition for Tic-Tac-Toe and Gomoku.</summary>
+    public sealed class TicTacToePlugin : GamePluginBase
+    {
+        public override string GameType => "tictactoe";
+        public override string DisplayName => "Tic-Tac-Toe & Gomoku";
+
+        public override IReadOnlyList<GameAlias> Aliases { get; } = new[]
+        {
+            new GameAlias("ttt"),
+            new GameAlias("tic-tac-toe"),
+            new GameAlias("tic"),
+            new GameAlias("gomoku", DefaultVariant: "gomoku", DefaultWidth: 15, DefaultHeight: 15),
+            new GameAlias("five-in-a-row", DefaultVariant: "gomoku", DefaultWidth: 15, DefaultHeight: 15)
+        };
+
+        public override IReadOnlyList<GameVariantDefinition> Variants { get; } = new[]
+        {
+            new GameVariantDefinition("standard", "Classic", "Align 3 (on 3x3), 4 (on 4x4/5x5), or 5 (on 9x9+) in a row to win."),
+            new GameVariantDefinition("gomoku", "Gomoku (5-in-a-Row)", "Classic 5-in-a-row stone alignment."),
+            new GameVariantDefinition("exact5", "Exact Line Only", "Exact target length wins; overlines of 6+ do not count."),
+            new GameVariantDefinition("misere", "Misère", "Reverse rules: completing a line loses!")
+        };
+
+        public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
+        {
+            int defaultSize = (options.Variant == "gomoku" || options.Variant == "exact5") ? 15 : 3;
+            int size = options.CustomWidth is >= 3 and <= 19 ? options.CustomWidth.Value : defaultSize;
+            var board = new Board(size, size);
+            var logic = new TicTacToeLogic
+            {
+                TargetLength = ((options.Variant == "gomoku" || options.Variant == "exact5") && size >= 5) ? 5 : 0,
+                ExactTargetOnly = options.Variant == "exact5",
+                IsMisere = options.Variant == "misere"
+            };
+            return (options.Variant, board, logic);
+        }
+
+        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) => new MinimaxPlayer(name);
+
+        public override string NormalizeLegacyPieceValue(string rawGameType, string value)
+        {
+            if (string.Equals(rawGameType, "gomoku", System.StringComparison.OrdinalIgnoreCase))
+            {
+                if (value == "B") return "X";
+                if (value == "W") return "O";
+            }
+            return value;
+        }
+    }
+}

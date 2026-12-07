@@ -1,0 +1,95 @@
+namespace BoardGame.Library.Implementations.Scrabble
+{
+    using System;
+    using System.Collections.Generic;
+    using Interfaces;
+
+    /// <summary>Plugin definition for Scrabble.</summary>
+    public sealed class ScrabblePlugin : GamePluginBase
+    {
+        public override string GameType => "scrabble";
+        public override string DisplayName => "Scrabble";
+        public override bool ReinitializeOnGuestJoin => true;
+
+        public override IReadOnlyList<GameVariantDefinition> Variants { get; } = new[]
+        {
+            new GameVariantDefinition("standard", "Standard", "Classic 100-tile bag with standard board bonuses."),
+            new GameVariantDefinition("blitz", "Blitz", "Shorter tile bag for faster matches."),
+            new GameVariantDefinition("double_bonus", "Double Bonus", "Doubled letter and word bonus squares.")
+        };
+
+        public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
+        {
+            var board = new Board(ScrabbleLogic.DefaultSize, ScrabbleLogic.DefaultSize);
+            var logic = new ScrabbleLogic
+            {
+                IsShortBag = options.Variant == "blitz",
+                DoubleBonuses = options.Variant == "double_bonus"
+            };
+            return (options.Variant, board, logic);
+        }
+
+        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) => new SmartScrabblePlayer(name);
+
+        public override string GetInvalidMoveMessage(string variant) =>
+            "Invalid word placement. Check dictionary, center/connection, and rack tiles.";
+
+        public override bool TryParseMove(
+            GameMoveInput input,
+            IBoard board,
+            IPlayer player,
+            IGameLogic logic,
+            out ParsedMoveResult result,
+            out string error)
+        {
+            result = null;
+            error = null;
+
+            if (input.ToX.HasValue || input.ToY.HasValue)
+            {
+                error = "Two-square piece moves are only valid in Checkers / Breakthrough.";
+                return false;
+            }
+            if (input.Digit.HasValue)
+            {
+                error = "Digit moves are only supported in Sudoku and Minesweeper.";
+                return false;
+            }
+            if (input.IsPass)
+            {
+                result = new ParsedMoveResult(WordMove.Pass, null, null, $"{player.Name} passed their turn");
+                return true;
+            }
+            if (input.Placements is not { Count: > 0 })
+            {
+                error = "Place at least one tile to form a valid word.";
+                return false;
+            }
+
+            var tilePlacements = new List<TilePlacement>(input.Placements.Count);
+            foreach (var p in input.Placements)
+            {
+                if (p.Letter == '\0' || char.IsWhiteSpace(p.Letter))
+                {
+                    error = "Invalid tile letter.";
+                    return false;
+                }
+                tilePlacements.Add(new TilePlacement(p.X, p.Y, char.ToUpperInvariant(p.Letter)));
+            }
+
+            var wm = new WordMove(tilePlacements);
+            result = new ParsedMoveResult(
+                wm,
+                wm.Placements[0].X,
+                wm.Placements[0].Y,
+                $"{player.Name} played {wm.Placements.Count} tile(s)");
+            return true;
+        }
+
+        public override IMove SelectFallbackAiMove(
+            IBoard board,
+            IGameLogic gameLogic,
+            IPlayer aiPlayer,
+            Func<IPlayer, IMove, bool> isMoveValid) => WordMove.Pass;
+    }
+}

@@ -65,7 +65,7 @@ fi
 if [ -n "$NODE_BIN" ]; then
   echo "Validating JS modules..."
   "$NODE_BIN" -c "$WWWROOT_DIR/sw.js"
-  for js_file in "$WWWROOT_DIR"/js/*.js; do
+  for js_file in "$WWWROOT_DIR"/js/*.js "$WWWROOT_DIR"/js/games/*.js; do
     "$NODE_BIN" -c "$js_file"
   done
 fi

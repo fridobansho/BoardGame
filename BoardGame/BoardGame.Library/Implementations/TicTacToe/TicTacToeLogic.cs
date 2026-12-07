@@ -5,7 +5,7 @@ namespace BoardGame.Library.Implementations.TicTacToe
     using System.Collections.Generic;
     using System.Linq;
 
-    public class TicTacToeLogic : IGameLogic
+    public class TicTacToeLogic : IGameLogic, ITerminalStateGameLogic
     {
         private static readonly (int dx, int dy)[] Directions =
         {
@@ -350,6 +350,24 @@ namespace BoardGame.Library.Implementations.TicTacToe
             }
 
             return false;
+        }
+
+        public bool TryGetTerminalState(IBoard board, IEnumerable<IPlayer> players, out GameTerminalOutcome outcome)
+        {
+            if (board == null) throw new ArgumentNullException(nameof(board));
+            for (int x = 0; x < board.Width; x++)
+            {
+                for (int y = 0; y < board.Height; y++)
+                {
+                    if (board.PieceAt(x, y).Value == BlankPiece.BlankValue)
+                    {
+                        outcome = default;
+                        return false;
+                    }
+                }
+            }
+            outcome = new GameTerminalOutcome(IsDraw: true);
+            return true;
         }
     }
 }

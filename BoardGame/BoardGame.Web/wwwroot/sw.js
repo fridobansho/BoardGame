@@ -1,4 +1,4 @@
-const CACHE_NAME = 'boardgame-v4';
+const CACHE_NAME = 'boardgame-v5';
 
 const PRECACHE_ASSETS = [
   './',
@@ -18,7 +18,19 @@ const PRECACHE_ASSETS = [
   './js/stats.js',
   './js/qr.js',
   './js/offline-engine.js',
-  './js/offline-dictionaries.js'
+  './js/offline-dictionaries.js',
+  './js/games/shared.js',
+  './js/games/connect4.js',
+  './js/games/tictactoe.js',
+  './js/games/hex.js',
+  './js/games/chomp.js',
+  './js/games/othello.js',
+  './js/games/checkers.js',
+  './js/games/mancala.js',
+  './js/games/scrabble.js',
+  './js/games/sudoku.js',
+  './js/games/wordle.js',
+  './js/games/minesweeper.js'
 ];
 
 self.addEventListener('install', (event) => {

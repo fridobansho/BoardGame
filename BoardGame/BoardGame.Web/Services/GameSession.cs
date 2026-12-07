@@ -1,23 +1,13 @@
 namespace BoardGame.Web.Services;
 
 using BoardGame.Library.Implementations;
-using BoardGame.Library.Implementations.Checkers;
-using BoardGame.Library.Implementations.Chomp;
-using BoardGame.Library.Implementations.ConnectFour;
-using BoardGame.Library.Implementations.Hex;
-using BoardGame.Library.Implementations.Mancala;
-using BoardGame.Library.Implementations.Minesweeper;
-using BoardGame.Library.Implementations.Othello;
-using BoardGame.Library.Implementations.Scrabble;
-using BoardGame.Library.Implementations.Sudoku;
-using BoardGame.Library.Implementations.TicTacToe;
-using BoardGame.Library.Implementations.Wordle;
 using BoardGame.Library.Interfaces;
 using BoardGame.Web.Models;
 
 public class GameSession
 {
     private readonly object _lock = new();
+    private readonly IGamePlugin _plugin;
 
     public string Id { get; private set; } = Guid.NewGuid().ToString("N");
     public string RoomCode { get; }
@@ -232,17 +222,8 @@ public class GameSession
         {
             for (int x = 0; x < state.Width && x < session.Board.Width; x++)
             {
-                var val = state.Grid[y][x];
-                if (string.Equals(state.GameType, "gomoku", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (val == "B") val = "X";
-                    else if (val == "W") val = "O";
-                }
-                else if (string.Equals(state.GameType, "breakthrough", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (val == "W") val = "R";
-                }
-                session.Board.PieceAt(x, y, ResolvePieceFromValue(session.GameType, val));
+                var val = session._plugin.NormalizeLegacyPieceValue(state.GameType, state.Grid[y][x]);
+                session.Board.PieceAt(x, y, session._plugin.ResolvePiece(val));
             }
         }
 
@@ -290,6 +271,7 @@ public class GameSession
             customWidth,
             customHeight
         );
+        _plugin = GamePluginRegistry.Default.GetRequiredPlugin(GameType);
 
         if (GameFactory.IsSoloOnlyPuzzle(GameType) && Mode != "daily" && Mode != "solo")
         {
@@ -359,25 +341,7 @@ public class GameSession
         }
     }
 
-    private static IPiece ResolvePieceFromValue(string gameType, string val)
-    {
-        return val switch
-        {
-            "R" => gameType == "checkers" ? (IPiece)RedCheckerPiece.Red : RedPiece.Red,
-            "Y" => YellowPiece.Yellow,
-            "X" => XPiece.X,
-            "O" => OPiece.O,
-            "P" => PoisonPiece.Poison,
-            "C" => ChocolatePiece.Chocolate,
-            "B" => gameType == "checkers" ? (IPiece)BlackCheckerPiece.Black : BlackPiece.Black,
-            "W" => WhitePiece.White,
-            "RK" => RedKingPiece.RedKing,
-            "BK" => BlackKingPiece.BlackKing,
-            "S" => StonePiece.Stone,
-            " " or "" => BlankPiece.Blank,
-            _ => new Piece(val)
-        };
-    }
+    // Legacy piece resolution is now handled by IGamePlugin.ResolvePiece.
 
     public bool CheckTimerExpired()
     {
@@ -436,7 +400,7 @@ public class GameSession
                 Players[1] = new WebHumanPlayer(cleanName, Player2Token);
                 GameLogic.PlayerPieces.Clear();
                 GameLogic.MapPieces(Players);
-                if (GameLogic is ScrabbleLogic && MoveCount == 0)
+                if (_plugin.ReinitializeOnGuestJoin && MoveCount == 0)
                 {
                     GameLogic.InitializeBoard(Board);
                 }
@@ -549,140 +513,45 @@ public class GameSession
             }
         }
 
-        IMove move;
-        int actualX = x;
-        int actualY = y;
-        string moveText;
+        var convertedPlacements = placements?
+            .Where(p => !string.IsNullOrWhiteSpace(p.Letter))
+            .Select(p => new GameTilePlacement(p.X, p.Y, char.ToUpperInvariant(p.Letter.Trim()[0])))
+            .ToList();
 
-        if (toX.HasValue || toY.HasValue)
+        if (placements is { Count: > 0 } && (convertedPlacements == null || convertedPlacements.Count != placements.Count))
         {
-            if (GameType != "checkers")
-            {
-                return (false, "Two-square piece moves are only valid in Checkers / Breakthrough.");
-            }
-            if (!toX.HasValue || !toY.HasValue)
-            {
-                return (false, "Select a piece and a destination square.");
-            }
-            var pm = new PieceMove(x, y, toX.Value, toY.Value);
-            move = pm;
-            var resolved = (GameType == "checkers" && GameLogic is CheckersLogic cl)
-                ? cl.ResolveMove(Board, currentPlayer, pm) ?? pm
-                : pm;
-            actualX = resolved.ToX;
-            actualY = resolved.ToY;
-            moveText = $"{currentPlayer.Name} moved ({pm.FromX}, {pm.FromY}) to ({resolved.ToX}, {resolved.ToY})";
+            return (false, "Invalid tile letter.");
         }
-        else if (isPass || (placements != null && placements.Count > 0))
-        {
-            if (isPass)
-            {
-                if (GameType != "scrabble")
-                {
-                    return (false, "Passing is only supported in Scrabble.");
-                }
-                move = WordMove.Pass;
-                moveText = $"{currentPlayer.Name} passed their turn";
-            }
-            else
-            {
-                if (GameType != "scrabble" && GameType != "wordle")
-                {
-                    return (false, "Tile placements are only valid in Scrabble and Wordle.");
-                }
-                var tilePlacements = new List<TilePlacement>();
-                foreach (var p in placements!)
-                {
-                    if (string.IsNullOrWhiteSpace(p.Letter))
-                    {
-                        return (false, "Invalid tile letter.");
-                    }
-                    tilePlacements.Add(new TilePlacement(p.X, p.Y, char.ToUpperInvariant(p.Letter.Trim()[0])));
-                }
-                var wm = new WordMove(tilePlacements);
-                move = wm;
-                actualX = wm.Placements[0].X;
-                actualY = wm.Placements[0].Y;
-                if (GameType == "wordle")
-                {
-                    string guessedWord = new string(wm.Placements.OrderBy(p => p.X).Select(p => p.Letter).ToArray());
-                    moveText = $"{currentPlayer.Name} guessed {guessedWord}";
-                }
-                else
-                {
-                    moveText = $"{currentPlayer.Name} played {wm.Placements.Count} tile(s)";
-                }
-            }
-        }
-        else if (digit.HasValue)
-        {
-            if (GameType == "minesweeper")
-            {
-                if (digit.Value != 1)
-                {
-                    return (false, "Use digit 1 to toggle a Minesweeper flag.");
-                }
-                var flagMove = new SudokuMove(x, y, 1);
-                if (!IsMoveValidForLogic(currentPlayer, flagMove))
-                {
-                    return (false, GameFactory.GetInvalidMoveMessage(GameType, Variant));
-                }
-                ApplyMoveToLogic(currentPlayer, flagMove);
-                LastMoveText = $"{currentPlayer.Name} toggled flag at ({x}, {y})";
-                LastMoveX = x;
-                LastMoveY = y;
-                UpdatedAt = DateTime.UtcNow;
-                shouldNotify = true;
-                return (true, null);
-            }
-            if (GameType != "sudoku")
-            {
-                return (false, "Digit moves are only supported in Sudoku and Minesweeper.");
-            }
-            if (digit.Value < 1 || digit.Value > 9)
-            {
-                return (false, "Select a number from 1 to 9.");
-            }
-            move = new SudokuMove(x, y, digit.Value);
-            moveText = $"{currentPlayer.Name} placed {digit.Value} at ({x}, {y})";
-        }
-        else
-        {
-            if (GameType == "checkers")
-            {
-                return (false, "Select a piece and a destination square.");
-            }
-            if (GameType == "scrabble")
-            {
-                return (false, "Place at least one tile to form a valid word.");
-            }
-            if (GameType == "wordle")
-            {
-                return (false, "Submit a 5-letter word.");
-            }
-            if (GameType == "sudoku")
-            {
-                return (false, "Select a number from 1 to 9.");
-            }
 
-            move = new Location(x, y);
-            if (GameType == "connect4")
-            {
-                for (int r = Board.Height - 1; r >= 0; r--)
-                {
-                    if (Board.PieceAt(x, r).Value == BlankPiece.BlankValue)
-                    {
-                        actualY = r;
-                        break;
-                    }
-                }
-            }
-            moveText = $"{currentPlayer.Name} played at ({x}, {actualY})";
+        var moveInput = new GameMoveInput(x, y, toX, toY, convertedPlacements, isPass, digit);
+        if (!_plugin.TryParseMove(moveInput, Board, currentPlayer, GameLogic, out var parsed, out var parseError) || parsed == null)
+        {
+            return (false, parseError ?? _plugin.GetInvalidMoveMessage(Variant));
         }
+
+        if (parsed.IsNonTurnAction)
+        {
+            if (!IsMoveValidForLogic(currentPlayer, parsed.Move))
+            {
+                return (false, _plugin.GetInvalidMoveMessage(Variant));
+            }
+            ApplyMoveToLogic(currentPlayer, parsed.Move);
+            LastMoveText = parsed.MoveText;
+            LastMoveX = parsed.DisplayX;
+            LastMoveY = parsed.DisplayY;
+            UpdatedAt = DateTime.UtcNow;
+            shouldNotify = true;
+            return (true, null);
+        }
+
+        IMove move = parsed.Move;
+        int? actualX = parsed.DisplayX;
+        int? actualY = parsed.DisplayY;
+        string moveText = parsed.MoveText;
 
         if (!IsMoveValidForLogic(currentPlayer, move))
         {
-            return (false, GameFactory.GetInvalidMoveMessage(GameType, Variant));
+            return (false, _plugin.GetInvalidMoveMessage(Variant));
         }
 
         SaveSnapshot();
@@ -690,9 +559,8 @@ public class GameSession
         ApplyMoveToLogic(currentPlayer, move);
         MoveCount++;
         LastMoveText = moveText;
-        bool isWordPass = move is WordMove { IsPass: true };
-        LastMoveX = isWordPass ? null : actualX;
-        LastMoveY = isWordPass ? null : actualY;
+        LastMoveX = actualX;
+        LastMoveY = actualY;
 
         MoveHistory.Add(new MoveStepDto(
             MoveNumber: MoveCount,
@@ -725,16 +593,18 @@ public class GameSession
     {
         if (Status == "InProgress")
         {
-            bool keepTurn = (allowSinglePlayerKeepTurn && (Mode == "daily" || Mode == "solo"))
-                || (GameLogic is MancalaLogic { LastMoveEarnedExtraTurn: true });
+            bool keepTurn = allowSinglePlayerKeepTurn && (Mode == "daily" || Mode == "solo");
 
-            if (!keepTurn && GameLogic is OthelloLogic othello)
+            if (!keepTurn && GameLogic is ITurnFlowGameLogic turnFlow)
             {
                 var nextPlayer = Players[1 - CurrentTurnIndex];
-                if (!othello.HasValidMoves(Board, nextPlayer) && othello.HasValidMoves(Board, activePlayer))
+                if (turnFlow.ShouldKeepTurn(Board, activePlayer, nextPlayer, out var turnMessage))
                 {
                     keepTurn = true;
-                    LastMoveText = $"{LastMoveText} ({nextPlayer.Name} has no valid moves — turn passed)";
+                    if (!string.IsNullOrEmpty(turnMessage))
+                    {
+                        LastMoveText = $"{LastMoveText} ({turnMessage})";
+                    }
                 }
             }
 
@@ -796,8 +666,8 @@ public class GameSession
 
         if (move is PieceMove pm)
         {
-            var resolved = (GameType == "checkers" && GameLogic is CheckersLogic cl)
-                ? cl.ResolveMove(Board, aiPlayer, pm) ?? pm
+            var resolved = GameLogic is IResolvedMoveGameLogic resolver && resolver.ResolveMove(Board, aiPlayer, pm) is PieceMove r
+                ? r
                 : pm;
             aiX = resolved.ToX;
             aiY = resolved.ToY;
@@ -824,21 +694,12 @@ public class GameSession
         }
         else if (move is ILocation loc)
         {
-            int resolvedY = loc.Y;
-            if (GameType == "connect4")
-            {
-                for (int r = Board.Height - 1; r >= 0; r--)
-                {
-                    if (Board.PieceAt(loc.X, r).Value == BlankPiece.BlankValue)
-                    {
-                        resolvedY = r;
-                        break;
-                    }
-                }
-            }
-            aiX = loc.X;
-            aiY = resolvedY;
-            moveText = $"{aiPlayer.Name} played at ({loc.X}, {resolvedY})";
+            var resolvedLoc = GameLogic is IResolvedMoveGameLogic resolver && resolver.ResolveMove(Board, aiPlayer, loc) is ILocation r
+                ? r
+                : loc;
+            aiX = resolvedLoc.X;
+            aiY = resolvedLoc.Y;
+            moveText = $"{aiPlayer.Name} played at ({resolvedLoc.X}, {resolvedLoc.Y})";
         }
         else
         {
@@ -931,7 +792,7 @@ public class GameSession
             for (int x = 0; x < Board.Width; x++)
             {
                 string val = snapshot.Grid[y][x];
-                Board.PieceAt(x, y, ResolvePieceFromValue(GameType, val));
+                Board.PieceAt(x, y, _plugin.ResolvePiece(val));
             }
         }
 
@@ -951,9 +812,9 @@ public class GameSession
     {
         lock (_lock)
         {
-            if (GameType == "wordle")
+            if (!_plugin.SupportsUndo)
             {
-                return (false, "Undo is not allowed in Wordle.");
+                return (false, $"Undo is not allowed in {_plugin.DisplayName}.");
             }
 
             if (Mode != "pass-and-play" && Mode != "vs-ai" && Mode != "daily" && Mode != "solo")
@@ -1058,21 +919,17 @@ public class GameSession
 
     private void CheckGameState(IPlayer lastPlayer)
     {
-        if (GameLogic is WordleLogic wl && !wl.IsSolved && !wl.HasValidMoves(Board))
+        if (GameLogic is ITerminalStateGameLogic preTerminal &&
+            preTerminal.TryGetTerminalState(Board, Players, out var preOutcome) &&
+            preOutcome.PrecedesWinCheck &&
+            preOutcome.IsDraw)
         {
             Winner = null;
             Status = "Draw";
-            LastMoveText = $"Out of guesses! The word was {wl.SecretWord}.";
-            DrawScore++;
-            TurnExpiresAt = null;
-            return;
-        }
-
-        if (GameLogic is MinesweeperLogic ml && ml.IsExploded)
-        {
-            Winner = null;
-            Status = "Draw";
-            LastMoveText = "💥 Boom! Hit a mine.";
+            if (!string.IsNullOrEmpty(preOutcome.Message))
+            {
+                LastMoveText = preOutcome.Message;
+            }
             DrawScore++;
             TurnExpiresAt = null;
             return;
@@ -1099,39 +956,28 @@ public class GameSession
             return;
         }
 
-        if (winners.Count > 1 || IsDraw())
+        if (GameLogic is ITerminalStateGameLogic terminal &&
+            terminal.TryGetTerminalState(Board, Players, out var outcome) &&
+            outcome.IsDraw)
+        {
+            Winner = null;
+            Status = "Draw";
+            if (!string.IsNullOrEmpty(outcome.Message))
+            {
+                LastMoveText = outcome.Message;
+            }
+            DrawScore++;
+            TurnExpiresAt = null;
+            return;
+        }
+
+        if (winners.Count > 1)
         {
             Winner = null;
             Status = "Draw";
             DrawScore++;
             TurnExpiresAt = null;
         }
-    }
-
-    private bool IsDraw()
-    {
-        if (GameType == "connect4")
-        {
-            for (int x = 0; x < Board.Width; x++)
-            {
-                if (Board.PieceAt(x, 0).Value == BlankPiece.BlankValue) return false;
-            }
-            return true;
-        }
-
-        if (GameType == "tictactoe")
-        {
-            for (int x = 0; x < Board.Width; x++)
-            {
-                for (int y = 0; y < Board.Height; y++)
-                {
-                    if (Board.PieceAt(x, y).Value == BlankPiece.BlankValue) return false;
-                }
-            }
-            return true;
-        }
-
-        return false;
     }
 
     public void Reset(bool isRematch = false)
@@ -1159,7 +1005,7 @@ public class GameSession
             GameNumber++;
             StartingPlayerIndex = (Mode == "daily" || Mode == "solo") ? 0 : (GameNumber - 1) % 2;
         }
-        else if (GameType == "wordle" && Mode == "daily" && (MoveCount > 0 || Status != "InProgress"))
+        else if (_plugin.IncrementGameNumberOnDailyReset && Mode == "daily" && (MoveCount > 0 || Status != "InProgress"))
         {
             GameNumber++;
             StartingPlayerIndex = 0;
@@ -1254,37 +1100,19 @@ public class GameSession
                 p2GamePoints = scored.GetScore(Players[1]);
             }
 
-            if (GameLogic is ScrabbleLogic scrabble)
+            if (GameLogic is IGameViewStateProvider viewProvider)
             {
-                p1Rack = scrabble.GetRack(Players[0]).Select(c => c.ToString()).ToList();
-                p2Rack = scrabble.GetRack(Players[1]).Select(c => c.ToString()).ToList();
+                int? viewerIndex = null;
                 if (Mode == "room" && !string.IsNullOrEmpty(viewerToken))
                 {
-                    if (viewerToken == Player1Token)
-                    {
-                        p2Rack = null;
-                    }
-                    else if (viewerToken == Player2Token)
-                    {
-                        p1Rack = null;
-                    }
-                    else
-                    {
-                        p1Rack = null;
-                        p2Rack = null;
-                    }
+                    viewerIndex = viewerToken == Player1Token ? 0 : (viewerToken == Player2Token ? 1 : -1);
                 }
-                currentPlayerRack = CurrentTurnIndex == 0 ? p1Rack : p2Rack;
-                tileBagCount = scrabble.TileBagCount;
-                bonusGrid = new string[Board.Height][];
-                for (int y = 0; y < Board.Height; y++)
-                {
-                    bonusGrid[y] = new string[Board.Width];
-                    for (int x = 0; x < Board.Width; x++)
-                    {
-                        bonusGrid[y][x] = ScrabbleLogic.GetBonusAt(x, y, Board.Width, Board.Height);
-                    }
-                }
+                var viewState = viewProvider.GetViewState(Board, Players, CurrentTurnIndex, viewerIndex);
+                currentPlayerRack = viewState.CurrentPlayerRack?.ToList();
+                p1Rack = viewState.Player1Rack?.ToList();
+                p2Rack = viewState.Player2Rack?.ToList();
+                tileBagCount = viewState.TileBagCount;
+                bonusGrid = viewState.BonusGrid;
             }
 
             return new SessionStateDto(
@@ -1311,7 +1139,7 @@ public class GameSession
                 Player2Score: Player2Score,
                 DrawScore: DrawScore,
                 GameNumber: GameNumber,
-                CanUndo: GameType != "wordle" && (Mode == "pass-and-play" || Mode == "vs-ai" || Mode == "daily" || Mode == "solo") && _history.Count > 0 && Status == "InProgress",
+                CanUndo: _plugin.SupportsUndo && (Mode == "pass-and-play" || Mode == "vs-ai" || Mode == "daily" || Mode == "solo") && _history.Count > 0 && Status == "InProgress",
                 TimerSeconds: TimerSeconds,
                 TurnTimeRemaining: timeRemaining,
                 Player1Predictions: Player1Predictions,

@@ -5,7 +5,7 @@ namespace BoardGame.Library.Implementations.Minesweeper
     using System.Linq;
     using Interfaces;
 
-    public class MinesweeperLogic : IMoveGameLogic, IScoredGameLogic, ICustomStateGameLogic
+    public class MinesweeperLogic : IMoveGameLogic, IScoredGameLogic, ICustomStateGameLogic, ITerminalStateGameLogic
     {
         public const int DefaultSize = 9;
         public const int DefaultMines = 10;
@@ -402,6 +402,17 @@ namespace BoardGame.Library.Implementations.Minesweeper
             {
                 _winner = (players != null && winIdx >= 0 && winIdx < players.Count) ? players[winIdx] : null;
             }
+        }
+
+        public bool TryGetTerminalState(IBoard board, IEnumerable<IPlayer> players, out GameTerminalOutcome outcome)
+        {
+            if (IsExploded)
+            {
+                outcome = new GameTerminalOutcome(IsDraw: true, Message: "💥 Boom! Hit a mine.", PrecedesWinCheck: true);
+                return true;
+            }
+            outcome = default;
+            return false;
         }
     }
 }

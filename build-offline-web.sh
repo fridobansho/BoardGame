@@ -18,7 +18,7 @@ fi
 
 echo "Validating JavaScript syntax..."
 "$NODE_BIN" -c "$WWWROOT_DIR/sw.js"
-for js_file in "$WWWROOT_DIR"/js/*.js; do
+for js_file in "$WWWROOT_DIR"/js/*.js "$WWWROOT_DIR"/js/games/*.js; do
   "$NODE_BIN" -c "$js_file"
 done
 

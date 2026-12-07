@@ -5,7 +5,7 @@ namespace BoardGame.Library.Implementations.Wordle
     using System.Linq;
     using Interfaces;
 
-    public class WordleLogic : IMoveGameLogic, IScoredGameLogic, ICustomStateGameLogic
+    public class WordleLogic : IMoveGameLogic, IScoredGameLogic, ICustomStateGameLogic, ITerminalStateGameLogic
     {
         public const int WordLength = 5;
         public const int MaxGuesses = 6;
@@ -322,6 +322,17 @@ namespace BoardGame.Library.Implementations.Wordle
             {
                 _winner = null;
             }
+        }
+
+        public bool TryGetTerminalState(IBoard board, IEnumerable<IPlayer> players, out GameTerminalOutcome outcome)
+        {
+            if (!IsSolved && !HasValidMoves(board))
+            {
+                outcome = new GameTerminalOutcome(IsDraw: true, Message: $"Out of guesses! The word was {SecretWord}.", PrecedesWinCheck: true);
+                return true;
+            }
+            outcome = default;
+            return false;
         }
     }
 }

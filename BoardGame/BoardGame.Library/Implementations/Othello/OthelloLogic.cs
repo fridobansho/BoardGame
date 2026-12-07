@@ -5,7 +5,7 @@ namespace BoardGame.Library.Implementations.Othello
     using System.Collections.Generic;
     using System.Linq;
 
-    public class OthelloLogic : IMoveGameLogic
+    public class OthelloLogic : IMoveGameLogic, ITurnFlowGameLogic
     {
         private static readonly (int dx, int dy)[] Directions =
         {
@@ -293,6 +293,18 @@ namespace BoardGame.Library.Implementations.Othello
             }
 
             return allFlips;
+        }
+
+        public bool ShouldKeepTurn(IBoard board, IPlayer activePlayer, IPlayer nextPlayer, out string turnMessage)
+        {
+            if (nextPlayer != null && activePlayer != null &&
+                !HasValidMoves(board, nextPlayer) && HasValidMoves(board, activePlayer))
+            {
+                turnMessage = $"{nextPlayer.Name} has no valid moves — turn passed";
+                return true;
+            }
+            turnMessage = null;
+            return false;
         }
     }
 }

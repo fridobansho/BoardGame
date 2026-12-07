@@ -5,7 +5,7 @@ namespace BoardGame.Library.Implementations.Chomp
     using System.Collections.Generic;
     using System.Linq;
 
-    public class ChompLogic : IGameLogic, ICustomStateGameLogic
+    public class ChompLogic : IGameLogic, ICustomStateGameLogic, ILegalMoveProvider
     {
         private bool _isRowOnlyNim = false;
         private bool _isMisere = true;
@@ -243,6 +243,28 @@ namespace BoardGame.Library.Implementations.Chomp
             {
                 LastPlayerWhoMoved = (players != null && idx >= 0 && idx < players.Count) ? players[idx] : null;
             }
+        }
+
+        public IReadOnlyList<IMove> GetLegalMoves(IBoard board, IPlayer player)
+        {
+            if (board == null) throw new ArgumentNullException(nameof(board));
+            var allValid = new List<IMove>();
+            var nonPoison = new List<IMove>();
+            for (int x = 0; x < board.Width; x++)
+            {
+                for (int y = 0; y < board.Height; y++)
+                {
+                    var loc = new Location(x, y);
+                    if (!IsValidMove(board, loc)) continue;
+                    allValid.Add(loc);
+                    if (x != 0 || y != 0) nonPoison.Add(loc);
+                }
+            }
+            if (IsMisere && !IsRowOnlyNim && nonPoison.Count > 0)
+            {
+                return nonPoison;
+            }
+            return allValid;
         }
     }
 }

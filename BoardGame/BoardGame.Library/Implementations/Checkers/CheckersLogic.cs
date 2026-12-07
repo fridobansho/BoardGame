@@ -5,7 +5,7 @@ namespace BoardGame.Library.Implementations.Checkers
     using System.Linq;
     using Interfaces;
 
-    public class CheckersLogic : IMoveGameLogic, ICustomStateGameLogic
+    public class CheckersLogic : IMoveGameLogic, ICustomStateGameLogic, ILegalMoveProvider, IResolvedMoveGameLogic
     {
         public const int DefaultSize = 8;
         public const int DrawMoveLimit = 80;
@@ -770,6 +770,25 @@ namespace BoardGame.Library.Implementations.Checkers
             {
                 _lastMovedSide = string.IsNullOrEmpty(side) ? null : side;
             }
+        }
+
+        public IReadOnlyList<IMove> GetLegalMoves(IBoard board, IPlayer player)
+        {
+            if (board == null) throw new ArgumentNullException(nameof(board));
+            string side = player != null && PlayerPieces.TryGetValue(player, out var p)
+                ? p.Value
+                : InferSide(board);
+            var validMoves = GetValidMovesForSide(board, side, MandatoryCapture, IsBreakthrough);
+            return validMoves.Cast<IMove>().ToList();
+        }
+
+        IMove IResolvedMoveGameLogic.ResolveMove(IBoard board, IPlayer player, IMove move)
+        {
+            if (move is PieceMove pm)
+            {
+                return ResolveMove(board, player, pm) ?? pm;
+            }
+            return move;
         }
     }
 }

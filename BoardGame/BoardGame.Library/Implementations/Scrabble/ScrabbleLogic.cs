@@ -5,7 +5,7 @@ namespace BoardGame.Library.Implementations.Scrabble
     using System.Linq;
     using Interfaces;
 
-    public class ScrabbleLogic : IMoveGameLogic, IScoredGameLogic, ICustomStateGameLogic
+    public class ScrabbleLogic : IMoveGameLogic, IScoredGameLogic, ICustomStateGameLogic, ILegalMoveProvider, IGameViewStateProvider
     {
         public const int DefaultSize = 15;
         public const int RackSize = 7;
@@ -686,6 +686,61 @@ namespace BoardGame.Library.Implementations.Scrabble
             if (s1 > s2) return new[] { p1 };
             if (s2 > s1) return new[] { p2 };
             return players;
+        }
+
+        public IReadOnlyList<IMove> GetLegalMoves(IBoard board, IPlayer player)
+        {
+            if (board == null) throw new ArgumentNullException(nameof(board));
+            var candidates = ScrabbleMoveGenerator.GenerateCandidateMoves(board, this, player, maxCandidates: 80);
+            if (candidates.Count == 0)
+            {
+                return new IMove[] { WordMove.Pass };
+            }
+            return candidates.Cast<IMove>().ToList();
+        }
+
+        public GameViewState GetViewState(IBoard board, IReadOnlyList<IPlayer> players, int currentTurnIndex, int? viewerPlayerIndex)
+        {
+            if (board == null) throw new ArgumentNullException(nameof(board));
+            if (players == null || players.Count < 2) return new GameViewState();
+
+            var p1Rack = GetRack(players[0]).Select(c => c.ToString()).ToList();
+            var p2Rack = GetRack(players[1]).Select(c => c.ToString()).ToList();
+
+            if (viewerPlayerIndex.HasValue)
+            {
+                if (viewerPlayerIndex.Value == 0)
+                {
+                    p2Rack = null;
+                }
+                else if (viewerPlayerIndex.Value == 1)
+                {
+                    p1Rack = null;
+                }
+                else
+                {
+                    p1Rack = null;
+                    p2Rack = null;
+                }
+            }
+
+            var currentRack = currentTurnIndex == 0 ? p1Rack : p2Rack;
+            var bonusGrid = new string[board.Height][];
+            for (int y = 0; y < board.Height; y++)
+            {
+                bonusGrid[y] = new string[board.Width];
+                for (int x = 0; x < board.Width; x++)
+                {
+                    bonusGrid[y][x] = GetBonusAt(x, y, board.Width, board.Height);
+                }
+            }
+
+            return new GameViewState(
+                CurrentPlayerRack: currentRack,
+                Player1Rack: p1Rack,
+                Player2Rack: p2Rack,
+                TileBagCount: TileBagCount,
+                BonusGrid: bonusGrid);
         }
     }
 }

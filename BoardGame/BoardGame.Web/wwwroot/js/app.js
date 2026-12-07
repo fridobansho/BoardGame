@@ -17,7 +17,7 @@ import {
 import { initAudio, playSoundEffect, triggerHaptic, startConfetti as runConfetti } from './audio-fx.js';
 import { renderSimpleQR } from './qr.js';
 import { getStats, saveStats, unlockTrophy, recordGameResult as recordStatsResult, renderStatsUI as renderStatsPanel } from './stats.js';
-import { createBoardRenderer } from './renderers.js?v=3';
+import { createBoardRenderer } from './renderers.js?v=4';
 import { offlineEngine } from './offline-engine.js';
 import {
   normalizeServerBase,
