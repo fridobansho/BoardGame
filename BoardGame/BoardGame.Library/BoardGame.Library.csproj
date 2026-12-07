@@ -10,7 +10,7 @@
     <PackageId>BoardGame.Library</PackageId>
     <Version>1.0.0</Version>
     <Authors>BoardGame Contributors</Authors>
-    <Description>Headless .NET 8 board game engine supporting 11 classic and puzzle games with AI players.</Description>
+    <Description>Headless .NET 8 board game engine supporting 21 classic, puzzle, race, card, deduction, and territory games via a modular core and addon pack architecture.</Description>
     <PackageTags>boardgame;game-engine;ai;minimax;dotnet</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
