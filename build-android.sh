@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WWWROOT_DIR="$ROOT_DIR/BoardGame/BoardGame.Web/wwwroot"
+ADDONS_DIR="$ROOT_DIR/addons"
 ANDROID_DIR="$ROOT_DIR/BoardGame.Android"
 APP_DIR="$ANDROID_DIR/app"
 MAIN_DIR="$APP_DIR/src/main"
@@ -68,12 +69,51 @@ if [ -n "$NODE_BIN" ]; then
   for js_file in "$WWWROOT_DIR"/js/*.js "$WWWROOT_DIR"/js/games/*.js; do
     "$NODE_BIN" -c "$js_file"
   done
+  if [ -d "$ADDONS_DIR" ]; then
+    shopt -s nullglob
+    for js_file in "$ADDONS_DIR"/*/wwwroot/js/*.js; do
+      "$NODE_BIN" -c "$js_file"
+    done
+    shopt -u nullglob
+  fi
 fi
 
 echo "Syncing web assets into $WWW_ASSETS_DIR..."
 rm -rf "$WWW_ASSETS_DIR"
 mkdir -p "$WWW_ASSETS_DIR"
 cp -a "$WWWROOT_DIR"/. "$WWW_ASSETS_DIR"/
+
+if [ -d "$ADDONS_DIR" ]; then
+  mkdir -p "$WWW_ASSETS_DIR/addons"
+  python3 -c '
+import json, os, shutil, sys
+addons_dir, out_dir = sys.argv[1], sys.argv[2]
+addons = []
+for entry in sorted(os.listdir(addons_dir)):
+    pack_dir = os.path.join(addons_dir, entry)
+    manifest_path = os.path.join(pack_dir, "addon.manifest.json")
+    if not os.path.isfile(manifest_path):
+        continue
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        manifest = json.load(f)
+    if manifest.get("enabledByDefault") is False:
+        continue
+    pack_www = os.path.join(pack_dir, "wwwroot")
+    if os.path.isdir(pack_www):
+        shutil.copytree(pack_www, os.path.join(out_dir, manifest["id"]), dirs_exist_ok=True)
+    pid = manifest["id"]
+    addons.append({
+        "id": pid,
+        "name": manifest.get("name", pid),
+        "version": manifest.get("version", "1.0.0"),
+        "description": manifest.get("description", ""),
+        "scripts": ["addons/" + pid + "/" + s.lstrip("/") for s in manifest.get("scripts", [])],
+        "styles": ["addons/" + pid + "/" + s.lstrip("/") for s in manifest.get("styles", [])]
+    })
+with open(os.path.join(out_dir, "catalog.json"), "w", encoding="utf-8") as f:
+    json.dump({"addons": addons}, f, indent=2)
+' "$ADDONS_DIR" "$WWW_ASSETS_DIR/addons"
+fi
 
 rm -rf "$BUILD_DIR"
 mkdir -p "$GEN_DIR" "$CLASSES_DIR" "$DEX_DIR" "$DIST_DIR"
