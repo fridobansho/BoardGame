@@ -107,6 +107,7 @@ html, body {
 
 /* App Shell */
 .app-container {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -115,6 +116,64 @@ html, body {
   margin: 0 auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: radial-gradient(circle at 50% 0%, #1e1b4b 0%, var(--bg-primary) 65%);
+  --focus-extra-h: 0px;
+  --focus-extra-w: 0px;
+  --focus-vw-boost: 0vw;
+}
+
+.app-container.focus-mode {
+  --focus-extra-h: 210px;
+  --focus-extra-w: 260px;
+  --focus-vw-boost: 4vw;
+}
+
+.app-container.focus-mode .app-header,
+.app-container.focus-mode .status-card,
+.app-container.focus-mode .app-footer,
+.app-container.focus-mode .floating-widgets-bar {
+  display: none;
+}
+
+.app-container.focus-mode .board-viewport {
+  padding: 6px 8px;
+}
+
+.focus-restore-btn {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-color);
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.55;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.2s ease, transform 0.15s ease, background 0.2s ease;
+}
+
+.focus-restore-btn:hover,
+.focus-restore-btn:focus-visible {
+  opacity: 1;
+  background: var(--bg-card);
+  border-color: var(--accent-indigo);
+}
+
+.focus-restore-btn:active {
+  transform: scale(0.94);
+}
+
+.focus-restore-btn.hidden {
+  display: none;
 }
 
 /* Header */
@@ -341,7 +400,7 @@ html, body {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: min(92vw, max(280px, calc((100dvh - 270px) * 1.15)), 840px);
+  max-width: min(calc(92vw + var(--focus-vw-boost, 0vw)), max(280px, calc((100dvh - 270px + var(--focus-extra-h, 0px)) * 1.15)), calc(840px + var(--focus-extra-w, 0px)));
 }
 
 .c4-column-buttons {
@@ -431,7 +490,7 @@ html, body {
   grid-template-rows: repeat(3, 1fr);
   gap: 10px;
   width: 100%;
-  max-width: min(90vw, max(260px, calc(100dvh - 250px)), 640px);
+  max-width: min(calc(90vw + var(--focus-vw-boost, 0vw)), max(260px, calc(100dvh - 250px + var(--focus-extra-h, 0px))), calc(640px + var(--focus-extra-w, 0px)));
   aspect-ratio: 1 / 1;
   padding: 12px;
   background: var(--ttt-grid-bg);
@@ -498,7 +557,7 @@ html, body {
   grid-template-rows: repeat(4, 1fr);
   gap: 8px;
   width: 100%;
-  max-width: min(92vw, max(280px, calc((100dvh - 250px) * 1.2)), 780px);
+  max-width: min(calc(92vw + var(--focus-vw-boost, 0vw)), max(280px, calc((100dvh - 250px + var(--focus-extra-h, 0px)) * 1.2)), calc(780px + var(--focus-extra-w, 0px)));
   padding: 14px;
   background: var(--chomp-grid-bg);
   border-radius: var(--radius-lg);

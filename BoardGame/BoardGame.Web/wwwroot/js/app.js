@@ -224,6 +224,9 @@ import {
   const copyFeedback = document.getElementById('copy-feedback');
   const qrContainer = document.getElementById('qr-container');
 
+  const appContainer = document.querySelector('.app-container');
+  const btnFocusMode = document.getElementById('btn-focus-mode');
+  const btnExitFocus = document.getElementById('btn-exit-focus');
   const btnSound = document.getElementById('btn-sound');
   const iconSoundOn = document.getElementById('icon-sound-on');
   const iconSoundOff = document.getElementById('icon-sound-off');
@@ -2797,6 +2800,30 @@ import {
       if (soundEnabled) playSound('tap');
     });
 
+    // Focus / Auto-Hide UI Mode toggle
+    function setFocusMode(enabled) {
+      if (!appContainer) return;
+      appContainer.classList.toggle('focus-mode', enabled);
+      if (btnFocusMode) {
+        btnFocusMode.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+      }
+      if (btnExitFocus) {
+        btnExitFocus.classList.toggle('hidden', !enabled);
+      }
+      window.dispatchEvent(new Event('resize'));
+    }
+
+    if (btnFocusMode) {
+      btnFocusMode.addEventListener('click', () => {
+        const isActive = appContainer && appContainer.classList.contains('focus-mode');
+        setFocusMode(!isActive);
+      });
+    }
+
+    if (btnExitFocus) {
+      btnExitFocus.addEventListener('click', () => setFocusMode(false));
+    }
+
     // Open Lobby view
     function openLobby() {
       modalMenu.classList.remove('hidden');
@@ -3467,6 +3494,11 @@ import {
         return;
       }
       if (document.querySelector('.modal:not(.hidden)')) {
+        return;
+      }
+      if (e.key === 'Escape' && appContainer && appContainer.classList.contains('focus-mode')) {
+        e.preventDefault();
+        setFocusMode(false);
         return;
       }
       if (!currentSession || currentSession.status !== 'InProgress' || currentSession.isAiTurn || isSpectator || replayIndex !== null || moveInFlight) {
