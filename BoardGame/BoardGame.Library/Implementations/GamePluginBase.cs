@@ -4,6 +4,7 @@ namespace BoardGame.Library.Implementations
     using System.Collections.Generic;
     using Checkers;
     using ConnectFour;
+    using Enumerations;
     using Interfaces;
     using TicTacToe;
 
@@ -133,6 +134,79 @@ namespace BoardGame.Library.Implementations
                     if (isMoveValid(aiPlayer, loc))
                     {
                         return loc;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        public virtual GameHintResult GetHint(IBoard board, IGameLogic gameLogic, IPlayer player, AiStance stance = AiStance.Neutral)
+        {
+            if (board == null || gameLogic == null) return null;
+
+            string hintType = stance == AiStance.CounterDraw ? "counter" : "best";
+            string stanceLabel = stance switch
+            {
+                AiStance.Aggressive => "Aggressive best move",
+                AiStance.Passive => "Defensive move",
+                AiStance.CounterDraw => "Counter / draw-seeking move",
+                _ => "Best next move"
+            };
+
+            var smartAi = CreateSmartAiPlayer(player?.Name ?? "Hint", gameLogic);
+            if (smartAi != null)
+            {
+                if (smartAi is IStanceAwarePlayer stanceAware)
+                {
+                    stanceAware.Stance = stance;
+                }
+
+                var loc = smartAi.GetMove(board);
+                if (loc != null && loc.X >= 0 && loc.Y >= 0)
+                {
+                    if (loc is PieceMove pm)
+                    {
+                        return new GameHintResult(
+                            X: pm.FromX,
+                            Y: pm.FromY,
+                            ToX: pm.ToX,
+                            ToY: pm.ToY,
+                            HintType: hintType,
+                            Reason: $"{stanceLabel}: move ({pm.FromX}, {pm.FromY}) → ({pm.ToX}, {pm.ToY}).",
+                            Stance: stance);
+                    }
+
+                    int hx = loc.X;
+                    int hy = loc.Y;
+                    if (gameLogic is IResolvedMoveGameLogic resolver && player != null && resolver.ResolveMove(board, player, loc) is ILocation resolved)
+                    {
+                        hx = resolved.X;
+                        hy = resolved.Y;
+                    }
+
+                    return new GameHintResult(
+                        X: hx,
+                        Y: hy,
+                        HintType: hintType,
+                        Reason: $"{stanceLabel}: play at ({hx}, {hy}).",
+                        Stance: stance);
+                }
+            }
+
+            if (gameLogic is ILegalMoveProvider provider && player != null)
+            {
+                var moves = provider.GetLegalMoves(board, player);
+                if (moves.Count > 0)
+                {
+                    var m = moves[0];
+                    if (m is PieceMove pm)
+                    {
+                        return new GameHintResult(X: pm.FromX, Y: pm.FromY, ToX: pm.ToX, ToY: pm.ToY, HintType: hintType, Reason: $"{stanceLabel}: move ({pm.FromX}, {pm.FromY}) → ({pm.ToX}, {pm.ToY}).", Stance: stance);
+                    }
+                    if (m is ILocation l)
+                    {
+                        return new GameHintResult(X: l.X, Y: l.Y, HintType: hintType, Reason: $"{stanceLabel}: play at ({l.X}, {l.Y}).", Stance: stance);
                     }
                 }
             }

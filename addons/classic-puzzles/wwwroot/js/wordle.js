@@ -116,6 +116,64 @@ export default {
     },
     getWinners(s) {
       return s.custom.isSolved ? [0] : [];
+    },
+    getHint(s, _playerIndex, stance) {
+      let nextRow = 0;
+      const constraints = [];
+      for (let y = 0; y < s.height; y++) {
+        let g = '', fb = '', ok = true;
+        for (let x = 0; x < 5; x++) {
+          const v = (s.grid[y] && s.grid[y][x]) || '';
+          if (v.length < 2) { ok = false; break; }
+          fb += v[0]; g += v[1];
+        }
+        if (ok) { constraints.push({ g, fb }); nextRow = y + 1; }
+        else break;
+      }
+      if (nextRow >= s.height) return null;
+
+      function matches(cand, guess, feedback) {
+        const rem = new Array(26).fill(0);
+        for (let i = 0; i < 5; i++) {
+          if (feedback[i] === 'G') { if (cand[i] !== guess[i]) return false; }
+          else { if (cand[i] === guess[i]) return false; rem[cand.charCodeAt(i) - 65]++; }
+        }
+        for (let i = 0; i < 5; i++) {
+          if (feedback[i] === 'Y') {
+            const idx = guess.charCodeAt(i) - 65;
+            if (rem[idx] <= 0) return false;
+            rem[idx]--;
+          }
+        }
+        for (let i = 0; i < 5; i++) {
+          if (feedback[i] === 'B' && rem[guess.charCodeAt(i) - 65] > 0) return false;
+        }
+        return true;
+      }
+
+      const cands = WORDLE_ANSWERS.filter(w => constraints.every(c => matches(w, c.g, c.fb)));
+      if (cands.length === 0) {
+        return { suggestedText: 'CRANE', hintType: 'solve', reason: "Try 'CRANE' to gather clues.", stance: stance || 'neutral' };
+      }
+      const freq = new Array(26).fill(0);
+      for (const w of cands) for (let i = 0; i < 5; i++) freq[w.charCodeAt(i) - 65]++;
+      let best = cands[0], bestScore = -1;
+      for (const w of cands) {
+        let mask = 0, sc = 0;
+        for (let i = 0; i < 5; i++) {
+          const idx = w.charCodeAt(i) - 65;
+          if ((mask & (1 << idx)) === 0) { mask |= (1 << idx); sc += freq[idx]; }
+        }
+        if (sc > bestScore) { bestScore = sc; best = w; }
+      }
+      const placements = [];
+      for (let i = 0; i < 5; i++) placements.push({ x: i, y: nextRow, letter: best[i] });
+      return {
+        x: 0, y: nextRow, placements, suggestedText: best,
+        hintType: 'solve',
+        reason: `Try '${best}' (${cands.length} possible answer${cands.length === 1 ? '' : 's'} remaining).`,
+        stance: stance || 'neutral'
+      };
     }
   },
   render(session, ctx) {

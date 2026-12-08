@@ -134,6 +134,48 @@ export default {
     },
     getWinners(s) {
       return s.customState.foundations.every(f => f.length === 13) ? [0] : [];
+    },
+    getHint(s, _playerIndex, stance) {
+      const st = s.customState;
+      const valid = (fx, fy, tx, ty) => this.validateSpecialMove(s, 0, { x: fx, y: fy, toX: tx, toY: ty }, 'Hint').valid;
+      for (let fc = 0; fc < 4; fc++) {
+        if (!st.freeCells[fc]) continue;
+        for (let f = 0; f < 4; f++) {
+          if (valid(1, fc, 2, f)) return { x: 1, y: fc, toX: 2, toY: f, hintType: 'solve', reason: 'Move FreeCell card to Foundation.', stance: stance || 'neutral' };
+        }
+      }
+      for (let col = 0; col < 8; col++) {
+        const pile = st.tableau[col];
+        if (!pile.length) continue;
+        const ty = pile.length - 1;
+        for (let f = 0; f < 4; f++) {
+          if (valid(3 + col, ty, 2, f)) return { x: 3 + col, y: ty, toX: 2, toY: f, hintType: 'solve', reason: `Move top card of column ${col + 1} to Foundation.`, stance: stance || 'neutral' };
+        }
+      }
+      for (let fc = 0; fc < 4; fc++) {
+        if (!st.freeCells[fc]) continue;
+        for (let d = 0; d < 8; d++) {
+          if (st.tableau[d].length > 0 && valid(1, fc, 3 + d, 0)) return { x: 1, y: fc, toX: 3 + d, toY: 0, hintType: 'solve', reason: `Place FreeCell card onto column ${d + 1}.`, stance: stance || 'neutral' };
+        }
+      }
+      for (let col = 0; col < 8; col++) {
+        const pile = st.tableau[col];
+        for (let y = 0; y < pile.length; y++) {
+          for (let d = 0; d < 8; d++) {
+            if (d === col || (y === 0 && st.tableau[d].length === 0)) continue;
+            if (valid(3 + col, y, 3 + d, 0)) return { x: 3 + col, y, toX: 3 + d, toY: 0, hintType: 'solve', reason: `Move stack from column ${col + 1} to column ${d + 1}.`, stance: stance || 'neutral' };
+          }
+        }
+      }
+      for (let fc = 0; fc < 4; fc++) {
+        if (st.freeCells[fc]) continue;
+        for (let col = 0; col < 8; col++) {
+          if (st.tableau[col].length > 1 && valid(3 + col, st.tableau[col].length - 1, 1, fc)) {
+            return { x: 3 + col, y: st.tableau[col].length - 1, toX: 1, toY: fc, hintType: 'solve', reason: `Park top card of column ${col + 1} in FreeCell ${fc + 1}.`, stance: stance || 'neutral' };
+          }
+        }
+      }
+      return null;
     }
   },
   render(session, ctx) {

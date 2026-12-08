@@ -84,12 +84,37 @@ export default {
       if (s2 > s1) return [1];
       return [0, 1];
     },
-    selectAiMove(s) {
+    selectAiMove(s, _playerIndex, isSmart = true) {
       const legal = [];
       for (let y = 0; y < s.height; y++)
         for (let x = 0; x < s.width; x++)
           if (isEdge(x, y, s.width, s.height) && s.grid[y][x] === ' ') legal.push({ x, y });
       if (legal.length === 0) return null;
+      if (!isSmart) return { type: 'loc', ...legal[randInt(legal.length)] };
+
+      const adjMaxSides = (ex, ey) => {
+        let max = 0;
+        for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+          const bx = ex + dx, by = ey + dy;
+          if (bx % 2 === 1 && by % 2 === 1 && bx > 0 && bx < s.width - 1 && by > 0 && by < s.height - 1) {
+            let sides = 0;
+            if (s.grid[by - 1][bx] !== ' ') sides++;
+            if (s.grid[by + 1][bx] !== ' ') sides++;
+            if (s.grid[by][bx - 1] !== ' ') sides++;
+            if (s.grid[by][bx + 1] !== ' ') sides++;
+            if (sides > max) max = sides;
+          }
+        }
+        return max;
+      };
+
+      const safe = [];
+      for (const mv of legal) {
+        const ms = adjMaxSides(mv.x, mv.y);
+        if (ms === 3) return { type: 'loc', ...mv };
+        if (ms < 2) safe.push(mv);
+      }
+      if (safe.length > 0) return { type: 'loc', ...safe[randInt(safe.length)] };
       return { type: 'loc', ...legal[randInt(legal.length)] };
     }
   },

@@ -260,8 +260,8 @@ export default {
       }
       return [];
     },
-    selectAiMove(s, playerIndex, isSmart) {
-      return isSmart ? { type: 'loc', ...chompGetSmartAiMove(s) } : null;
+    selectAiMove(s, playerIndex, isSmart, stance = 'neutral') {
+      return isSmart ? { type: 'loc', ...chompGetSmartAiMove(s, stance) } : null;
     },
     avoidOriginInRandom(s) {
       return s.variant !== 'normal' && s.variant !== 'nim';
@@ -286,7 +286,8 @@ export default {
         const block = document.createElement('div');
         const isLastMove = (session.lastMoveX !== null && session.lastMoveY !== null &&
                             x === session.lastMoveX && y === session.lastMoveY);
-        block.className = 'chomp-block' + (isLastMove ? ' last-move' : '');
+        const isHint = ctx.activeHint && ctx.activeHint.x === x && ctx.activeHint.y === y;
+        block.className = 'chomp-block' + (isLastMove ? ' last-move' : '') + (isHint ? ' hint-cell' : '');
         const piece = (session.grid && session.grid[y] && session.grid[y][x]) || ' ';
 
         if (piece === 'P') {

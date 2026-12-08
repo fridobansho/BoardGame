@@ -224,11 +224,28 @@ export default {
       if (st.off[1] >= 15) return [1];
       return [];
     },
-    selectAiMove(s, playerIndex) {
+    selectAiMove(s, playerIndex, isSmart = true, stance = 'neutral') {
       const legal = getLegalBgMoves(s.customState, playerIndex);
       if (legal.length === 0) return null;
-      const m = legal[randInt(legal.length)];
-      return { type: 'piece', ...m };
+      if (!isSmart) return { type: 'piece', ...legal[randInt(legal.length)] };
+      const pts = s.customState.points;
+      const sign = playerIndex === 0 ? 1 : -1;
+      let best = legal[0], bestScore = -Infinity;
+      for (const pm of legal) {
+        let sc = 0;
+        if (pm.toX === 24 || pm.toX === -1) sc += 40;
+        else {
+          const dv = pts[pm.toX];
+          if (dv === -sign) sc += stance === 'aggressive' ? 55 : 35;
+          if (dv === sign) sc += (stance === 'passive' || stance === 'counter') ? 45 : 25;
+          if (pm.fromX >= 0 && pts[pm.fromX] === sign) sc += 10;
+          if (pm.fromX >= 0 && pts[pm.fromX] === 2 * sign) sc -= (stance === 'passive' || stance === 'counter') ? 28 : 12;
+          const adv = playerIndex === 0 ? (pm.toX - pm.fromX) : (pm.fromX - pm.toX);
+          sc += stance === 'aggressive' ? adv * 2 : adv;
+        }
+        if (sc > bestScore) { bestScore = sc; best = pm; }
+      }
+      return { type: 'piece', ...best };
     }
   },
   render(session, ctx) {

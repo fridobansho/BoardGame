@@ -198,6 +198,55 @@ export default {
       if (s.custom.won) return [0];
       if (s.custom.exploded) return [0, 1];
       return [];
+    },
+    getHint(s, _playerIndex, stance) {
+      let anyRevealed = false;
+      let bestGuess = null;
+      let bestRisk = 2.0;
+      for (let y = 0; y < s.height; y++) {
+        for (let x = 0; x < s.width; x++) {
+          const v = (s.grid[y] && s.grid[y][x]) || 'H';
+          if (v !== 'H' && v !== 'F') anyRevealed = true;
+          if (v >= '1' && v <= '8') {
+            const clue = Number(v);
+            let flagged = 0;
+            const hidden = [];
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                if (dx === 0 && dy === 0) continue;
+                const nx = x + dx, ny = y + dy;
+                if (nx < 0 || nx >= s.width || ny < 0 || ny >= s.height) continue;
+                const nv = (s.grid[ny] && s.grid[ny][nx]) || 'H';
+                if (nv === 'F') flagged++;
+                else if (nv === 'H') hidden.push({ x: nx, y: ny });
+              }
+            }
+            if (hidden.length > 0) {
+              if (flagged === clue) {
+                return { x: hidden[0].x, y: hidden[0].y, hintType: 'solve', reason: `Guaranteed safe cell at (${hidden[0].x}, ${hidden[0].y}).`, stance: stance || 'neutral' };
+              }
+              if (flagged + hidden.length === clue) {
+                return { x: hidden[0].x, y: hidden[0].y, digit: 1, hintType: 'solve', reason: `Guaranteed mine at (${hidden[0].x}, ${hidden[0].y}) — flag it!`, stance: stance || 'neutral' };
+              }
+              const risk = (clue - flagged) / hidden.length;
+              if (risk < bestRisk) { bestRisk = risk; bestGuess = hidden[0]; }
+            }
+          }
+        }
+      }
+      if (!anyRevealed) {
+        const cx = Math.floor(s.width / 2), cy = Math.floor(s.height / 2);
+        return { x: cx, y: cy, hintType: 'solve', reason: `First click is always safe — start near center (${cx}, ${cy}).`, stance: stance || 'neutral' };
+      }
+      if (bestGuess) {
+        return { x: bestGuess.x, y: bestGuess.y, hintType: 'solve', reason: `Lowest-risk frontier cell at (${bestGuess.x}, ${bestGuess.y}) (~${Math.round(bestRisk * 100)}% mine chance).`, stance: stance || 'neutral' };
+      }
+      for (let y = 0; y < s.height; y++) {
+        for (let x = 0; x < s.width; x++) {
+          if ((s.grid[y][x] || 'H') === 'H') return { x, y, hintType: 'solve', reason: `Explore cell (${x}, ${y}).`, stance: stance || 'neutral' };
+        }
+      }
+      return null;
     }
   },
   render(session, ctx) {
@@ -243,7 +292,8 @@ export default {
         const val = (session.grid[y] && session.grid[y][x]) ? session.grid[y][x].trim() : 'H';
         const cell = document.createElement('button');
         cell.type = 'button';
-        cell.className = 'ms-cell';
+        const isHint = ctx.activeHint && ctx.activeHint.x === x && ctx.activeHint.y === y;
+        cell.className = 'ms-cell' + (isHint ? ' hint-cell' : '');
 
         if (val === 'H') {
           cell.textContent = '';

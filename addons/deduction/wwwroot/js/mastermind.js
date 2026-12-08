@@ -95,6 +95,54 @@ export default {
       if (st.solved) return [0];
       if (st.currentRow >= MAX_ROWS) return [0, 1];
       return [];
+    },
+    getHint(s, _playerIndex, stance) {
+      const st = s.customState;
+      if (st.solved || st.currentRow >= MAX_ROWS) return null;
+      const colors = ['R', 'G', 'B', 'Y', 'O', 'P'];
+      if (st.currentRow === 0) {
+        const opener = 'RRGB';
+        return {
+          x: 0, y: 0,
+          placements: opener.split('').map((l, i) => ({ x: i, y: 0, letter: l })),
+          suggestedText: opener,
+          hintType: 'solve',
+          reason: "Strong opening guess 'RRGB' (tests 3 colors with a pair).",
+          stance: stance || 'neutral'
+        };
+      }
+      const history = [];
+      for (let r = 0; r < st.currentRow; r++) {
+        let g = '';
+        for (let c = 0; c < CODE_LEN; c++) g += (s.grid[r][c] || 'R');
+        history.push({ g, ex: st.feedback[r][0], co: st.feedback[r][1] });
+      }
+      function matches(cand, guess, ex, co) {
+        let exact = 0;
+        const cRem = {}, gRem = {};
+        for (let i = 0; i < CODE_LEN; i++) {
+          if (cand[i] === guess[i]) exact++;
+          else { cRem[cand[i]] = (cRem[cand[i]] || 0) + 1; gRem[guess[i]] = (gRem[guess[i]] || 0) + 1; }
+        }
+        if (exact !== ex) return false;
+        let color = 0;
+        for (const k of Object.keys(gRem)) color += Math.min(gRem[k], cRem[k] || 0);
+        return color === co;
+      }
+      const cands = [];
+      for (const a of colors) for (const b of colors) for (const c of colors) for (const d of colors) {
+        const cand = a + b + c + d;
+        if (history.every(h => matches(cand, h.g, h.ex, h.co))) cands.push(cand);
+      }
+      const best = cands[0] || 'RRGB';
+      return {
+        x: 0, y: st.currentRow,
+        placements: best.split('').map((l, i) => ({ x: i, y: st.currentRow, letter: l })),
+        suggestedText: best,
+        hintType: 'solve',
+        reason: `Try '${best}' (${cands.length} consistent code${cands.length === 1 ? '' : 's'} remaining).`,
+        stance: stance || 'neutral'
+      };
     }
   },
   render(session, ctx) {

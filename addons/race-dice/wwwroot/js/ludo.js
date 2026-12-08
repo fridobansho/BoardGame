@@ -166,14 +166,26 @@ export default {
       if (st.p2Tokens.every(p => p === FINISH_PROGRESS)) return [1];
       return [];
     },
-    selectAiMove(s, playerIndex) {
+    selectAiMove(s, playerIndex, isSmart = true, stance = 'neutral') {
       const st = s.customState;
       const legal = [];
       for (let t = 0; t < TOKENS_PER_PLAYER; t++) {
         if (canMoveToken(st, playerIndex, t, st.roll)) legal.push(t);
       }
       if (legal.length === 0) return { type: 'loc', x: -1, y: 0 };
-      return { type: 'loc', x: legal[randInt(legal.length)], y: 0 };
+      if (!isSmart) return { type: 'loc', x: legal[randInt(legal.length)], y: 0 };
+      const myTokens = playerIndex === 0 ? st.p1Tokens : st.p2Tokens;
+      let best = legal[0], bestScore = -Infinity;
+      for (const t of legal) {
+        const prog = myTokens[t];
+        const nextProg = prog === -1 ? 0 : prog + st.roll;
+        let sc = nextProg;
+        if (nextProg === FINISH_PROGRESS) sc += 200;
+        if (prog === -1) sc += 90;
+        if (stance === 'passive' || stance === 'counter') sc += 20;
+        if (sc > bestScore) { bestScore = sc; best = t; }
+      }
+      return { type: 'loc', x: best, y: 0 };
     }
   },
   render(session, ctx) {

@@ -2,6 +2,7 @@ namespace BoardGame.Library.Implementations.Wordle
 {
     using System.Collections.Generic;
     using System.Linq;
+    using Enumerations;
     using Interfaces;
 
     /// <summary>Plugin definition for Wordle.</summary>
@@ -99,6 +100,129 @@ namespace BoardGame.Library.Implementations.Wordle
                 wm.Placements[0].X,
                 wm.Placements[0].Y,
                 $"{player.Name} guessed {guessedWord}");
+            return true;
+        }
+
+        public override GameHintResult GetHint(IBoard board, IGameLogic gameLogic, IPlayer player, AiStance stance = AiStance.Neutral)
+        {
+            if (board == null) return null;
+
+            int nextRow = 0;
+            var constraints = new List<(string Guess, string Feedback)>();
+            for (int y = 0; y < board.Height; y++)
+            {
+                var gChars = new char[5];
+                var fChars = new char[5];
+                bool rowFilled = true;
+                for (int x = 0; x < 5; x++)
+                {
+                    string v = board.PieceAt(x, y)?.Value;
+                    if (string.IsNullOrEmpty(v) || v.Length < 2)
+                    {
+                        rowFilled = false;
+                        break;
+                    }
+                    fChars[x] = v[0];
+                    gChars[x] = v[1];
+                }
+                if (rowFilled)
+                {
+                    constraints.Add((new string(gChars), new string(fChars)));
+                    nextRow = y + 1;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            if (nextRow >= board.Height) return null;
+
+            var candidates = new List<string>();
+            foreach (var word in WordleDictionary.AnswerWords)
+            {
+                bool ok = true;
+                foreach (var (guess, fb) in constraints)
+                {
+                    if (!MatchesWordleFeedback(word, guess, fb)) { ok = false; break; }
+                }
+                if (ok) candidates.Add(word);
+            }
+
+            if (candidates.Count == 0)
+            {
+                return new GameHintResult(SuggestedText: "CRANE", HintType: "solve", Reason: "No exact dictionary match; try 'CRANE' to gather clues.", Stance: stance);
+            }
+
+            // Score candidates by unique letter frequency across remaining candidates
+            var freq = new int[26];
+            foreach (var w in candidates)
+            {
+                for (int i = 0; i < 5; i++) freq[w[i] - 'A']++;
+            }
+
+            string bestWord = candidates[0];
+            int bestScore = -1;
+            foreach (var w in candidates)
+            {
+                int mask = 0;
+                int s = 0;
+                for (int i = 0; i < 5; i++)
+                {
+                    int idx = w[i] - 'A';
+                    if ((mask & (1 << idx)) == 0)
+                    {
+                        mask |= (1 << idx);
+                        s += freq[idx];
+                    }
+                }
+                if (s > bestScore) { bestScore = s; bestWord = w; }
+            }
+
+            var placements = new List<GameTilePlacement>(5);
+            for (int i = 0; i < 5; i++) placements.Add(new GameTilePlacement(i, nextRow, bestWord[i]));
+
+            return new GameHintResult(
+                X: 0,
+                Y: nextRow,
+                Placements: placements,
+                SuggestedText: bestWord,
+                HintType: "solve",
+                Reason: $"Try '{bestWord}' ({candidates.Count} possible answer{(candidates.Count == 1 ? "" : "s")} remaining).",
+                Stance: stance);
+        }
+
+        private static bool MatchesWordleFeedback(string candidate, string guess, string feedback)
+        {
+            var remaining = new int[26];
+            for (int i = 0; i < 5; i++)
+            {
+                if (feedback[i] == 'G')
+                {
+                    if (candidate[i] != guess[i]) return false;
+                }
+                else
+                {
+                    if (candidate[i] == guess[i]) return false;
+                    remaining[candidate[i] - 'A']++;
+                }
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                if (feedback[i] == 'Y')
+                {
+                    int idx = guess[i] - 'A';
+                    if (remaining[idx] <= 0) return false;
+                    remaining[idx]--;
+                }
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                if (feedback[i] == 'B')
+                {
+                    if (remaining[guess[i] - 'A'] > 0) return false;
+                }
+            }
             return true;
         }
     }

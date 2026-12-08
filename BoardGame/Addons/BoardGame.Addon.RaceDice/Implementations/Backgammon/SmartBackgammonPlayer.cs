@@ -2,12 +2,14 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
 {
     using System;
     using System.Linq;
+    using BoardGame.Library.Enumerations;
     using BoardGame.Library.Implementations;
     using BoardGame.Library.Interfaces;
 
     /// <summary>Heuristic AI for Backgammon evaluating hits, primes, blots, and bearing off.</summary>
-    public sealed class SmartBackgammonPlayer : IPlayer
+    public sealed class SmartBackgammonPlayer : IStanceAwarePlayer
     {
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         private readonly BackgammonLogic _logic;
 
         public SmartBackgammonPlayer(string name, BackgammonLogic logic = null)
@@ -45,15 +47,17 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
                 {
                     int destVal = logic.Points[pm.ToX];
                     // Hitting an opponent blot
-                    if (destVal == -sign) score += 35;
+                    if (destVal == -sign) score += Stance == AiStance.Aggressive ? 55 : 35;
                     // Making a secure point (2+ own checkers)
-                    if (destVal == sign) score += 25;
+                    if (destVal == sign) score += (Stance == AiStance.Passive || Stance == AiStance.CounterDraw) ? 45 : 25;
                     // Escaping a blot from source
                     if (pm.FromX >= 0 && logic.Points[pm.FromX] == sign) score += 10;
                     // Leaving a blot behind
-                    if (pm.FromX >= 0 && logic.Points[pm.FromX] == 2 * sign) score -= 12;
+                    if (pm.FromX >= 0 && logic.Points[pm.FromX] == 2 * sign)
+                        score -= (Stance == AiStance.Passive || Stance == AiStance.CounterDraw) ? 28 : 12;
                     // Advancing toward home board
-                    score += isP1 ? (pm.ToX - pm.FromX) : (pm.FromX - pm.ToX);
+                    int adv = isP1 ? (pm.ToX - pm.FromX) : (pm.FromX - pm.ToX);
+                    score += Stance == AiStance.Aggressive ? adv * 2 : adv;
                 }
 
                 if (score > bestScore)

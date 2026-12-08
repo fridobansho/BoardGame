@@ -1,6 +1,7 @@
 namespace BoardGame.Addon.CardGames.Implementations.Klondike
 {
     using System.Collections.Generic;
+    using BoardGame.Library.Enumerations;
     using BoardGame.Library.Implementations;
     using BoardGame.Library.Interfaces;
 
@@ -64,6 +65,57 @@ namespace BoardGame.Addon.CardGames.Implementations.Klondike
             var loc = new Location(input.X, input.Y);
             result = new ParsedMoveResult(loc, input.X, input.Y, $"{player.Name} drew from stock");
             return true;
+        }
+
+        public override GameHintResult GetHint(IBoard board, IGameLogic gameLogic, IPlayer player, AiStance stance = AiStance.Neutral)
+        {
+            if (board == null || gameLogic is not KlondikeLogic kl) return null;
+
+            // 1. Waste -> Foundation or Tableau -> Foundation
+            for (int f = 0; f < 4; f++)
+            {
+                var wasteToFound = new PieceMove(1, 0, 2, f);
+                if (kl.IsValidMove(board, player, wasteToFound))
+                    return new GameHintResult(X: 1, Y: 0, ToX: 2, ToY: f, HintType: "solve", Reason: "Move Waste card to Foundation.", Stance: stance);
+
+                for (int col = 0; col < 7; col++)
+                {
+                    var pile = kl.Tableau[col];
+                    if (pile.Count == 0) continue;
+                    var tabToFound = new PieceMove(3 + col, pile.Count - 1, 2, f);
+                    if (kl.IsValidMove(board, player, tabToFound))
+                        return new GameHintResult(X: 3 + col, Y: pile.Count - 1, ToX: 2, ToY: f, HintType: "solve", Reason: $"Move top card of column {col + 1} to Foundation.", Stance: stance);
+                }
+            }
+
+            // 2. Tableau -> Tableau (prioritize revealing face-down cards)
+            for (int col = 0; col < 7; col++)
+            {
+                var pile = kl.Tableau[col];
+                if (pile.Count == 0) continue;
+                for (int y = 0; y < pile.Count; y++)
+                {
+                    for (int dest = 0; dest < 7; dest++)
+                    {
+                        if (dest == col) continue;
+                        if (y == 0 && kl.Tableau[dest].Count == 0) continue;
+                        var pm = new PieceMove(3 + col, y, 3 + dest, 0);
+                        if (kl.IsValidMove(board, player, pm))
+                            return new GameHintResult(X: 3 + col, Y: y, ToX: 3 + dest, ToY: 0, HintType: "solve", Reason: $"Move card(s) from column {col + 1} to column {dest + 1}.", Stance: stance);
+                    }
+                }
+            }
+
+            // 3. Waste -> Tableau
+            for (int dest = 0; dest < 7; dest++)
+            {
+                var pm = new PieceMove(1, 0, 3 + dest, 0);
+                if (kl.IsValidMove(board, player, pm))
+                    return new GameHintResult(X: 1, Y: 0, ToX: 3 + dest, ToY: 0, HintType: "solve", Reason: $"Play Waste card onto column {dest + 1}.", Stance: stance);
+            }
+
+            // 4. Draw from stock
+            return new GameHintResult(X: 0, Y: 0, HintType: "solve", Reason: "Draw from the Stock pile.", Stance: stance);
         }
     }
 }

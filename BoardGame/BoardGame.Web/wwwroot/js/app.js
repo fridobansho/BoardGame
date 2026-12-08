@@ -68,6 +68,7 @@ import {
   let clientSoundPack = localStorage.getItem('bg_sound_pack') || 'arcade';
   let clientDefaultVariant = localStorage.getItem('bg_default_variant') || 'standard';
   let clientDefaultDiff = localStorage.getItem('bg_default_diff') || 'smart';
+  let clientDefaultStance = localStorage.getItem('bg_default_stance') || 'neutral';
   let clientDefaultSize = localStorage.getItem('bg_default_size') || 'standard';
   let clientDefaultTimer = Number(localStorage.getItem('bg_default_timer') || 0);
   let clientConnMode = localStorage.getItem('bg_conn_mode') || 'auto';
@@ -106,6 +107,8 @@ import {
   let selectedGame = clientFavGame;
   let selectedMode = clientDefaultMode;
   let selectedDiff = clientDefaultDiff;
+  let selectedStance = clientDefaultStance;
+  let selectedHintsEnabled = true;
   let selectedVariant = 'standard';
   let selectedGridWidth = 7;
   let selectedGridHeight = 6;
@@ -127,6 +130,7 @@ import {
   let pendingScrabblePlacements = [];
   let selectedSudokuCell = null;
   let highlightedSudokuDigit = null;
+  let activeHint = null;
   let lbFilterGame = 'all';
   let lbFilterMode = 'all';
   let lbActiveTab = 'scores';
@@ -225,6 +229,12 @@ import {
   const iconSoundOff = document.getElementById('icon-sound-off');
 
   const btnUndo = document.getElementById('btn-undo');
+  const btnHint = document.getElementById('btn-hint');
+  const hintBanner = document.getElementById('hint-banner');
+  const hintText = document.getElementById('hint-text');
+  const hintIntentGroup = document.getElementById('hint-intent-group');
+  const btnApplyHint = document.getElementById('btn-apply-hint');
+  const btnCloseHint = document.getElementById('btn-close-hint');
   const btnLeaderboard = document.getElementById('btn-leaderboard');
   const modalLeaderboard = document.getElementById('modal-leaderboard');
   const btnCloseLeaderboard = document.getElementById('btn-close-leaderboard');
@@ -310,6 +320,8 @@ import {
     set selectedSudokuCell(v) { selectedSudokuCell = v; },
     get highlightedSudokuDigit() { return highlightedSudokuDigit; },
     set highlightedSudokuDigit(v) { highlightedSudokuDigit = v; },
+    get activeHint() { return activeHint; },
+    set activeHint(v) { activeHint = v; },
     get moveInFlight() { return moveInFlight; },
     syncAiExhibitionLoop: (...args) => syncAiExhibitionLoop(...args),
     stepAiExhibition: (...args) => stepAiExhibition(...args),
@@ -401,6 +413,10 @@ import {
       tileBagCount: Number(s.tileBagCount !== undefined ? s.tileBagCount : (s.TileBagCount || 0)),
       bonusGrid: s.bonusGrid || s.BonusGrid || null,
       variant: (s.variant || s.Variant || 'standard').toLowerCase(),
+      aiStance: (s.aiStance || s.AiStance || 'neutral').toLowerCase(),
+      hintsEnabled: s.hintsEnabled !== undefined ? Boolean(s.hintsEnabled) : (s.HintsEnabled !== undefined ? Boolean(s.HintsEnabled) : true),
+      hintsUsed: Boolean(s.hintsUsed !== undefined ? s.hintsUsed : s.HintsUsed),
+      hintCount: Number(s.hintCount !== undefined ? s.hintCount : (s.HintCount || 0)),
       isOffline: Boolean(s.isOffline || (s.id && String(s.id).startsWith('offline-')) || (s.Id && String(s.Id).startsWith('offline-')))
     };
   }
@@ -1469,6 +1485,17 @@ import {
       });
     }
 
+    const activeStanceBtn = document.querySelector('#group-setting-stance .pill-btn.active');
+    if (activeStanceBtn) {
+      const st = activeStanceBtn.dataset.stance || 'neutral';
+      clientDefaultStance = st;
+      localStorage.setItem('bg_default_stance', st);
+      selectedStance = st;
+      document.querySelectorAll('#group-stance .pill-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.stance === st);
+      });
+    }
+
     const activeSizeBtn = document.querySelector('#group-setting-size .pill-btn.active');
     if (activeSizeBtn) {
       const s = activeSizeBtn.dataset.size || 'standard';
@@ -1726,6 +1753,8 @@ import {
       gameType: game,
       mode: mode,
       aiDifficulty: diff,
+      aiStance: selectedStance,
+      hintsEnabled: selectedHintsEnabled,
       player1Name: p1,
       player2Name: p2,
       isPublic: Boolean(isPublic),
@@ -1757,6 +1786,8 @@ import {
           gameType: game,
           mode: mode,
           aiDifficulty: diff,
+          aiStance: selectedStance,
+          hintsEnabled: selectedHintsEnabled,
           player1Name: p1,
           player2Name: p2,
           isPublic: Boolean(isPublic),
@@ -1775,6 +1806,10 @@ import {
       const sessionObj = data.session || data.Session;
       onSessionUpdated(sessionObj);
       connectStream(sessionObj.id || sessionObj.Id);
+      const roomHintsEnabled = sessionObj.hintsEnabled !== undefined ? sessionObj.hintsEnabled : (sessionObj.HintsEnabled !== undefined ? sessionObj.HintsEnabled : true);
+      if (roomHintsEnabled) {
+        showSpeechBubble('⚠️ Hints are enabled in this room. Using hints excludes the game from leaderboards.', 'Room Notice');
+      }
     } catch (e) {
       console.warn('Server unreachable, switching to offline local engine:', e);
       startOfflineSession(game, mode, diff, p1, p2, isPublic, customWidth, customHeight, timerSeconds, variant, true);
@@ -1832,12 +1867,15 @@ import {
       if (mode === 'room' && code) {
         codeBadgeHtml = `<span class="lobby-code-badge">${escapeHtml(code)}</span>`;
       }
+      const hintsBadgeHtml = (r.hintsEnabled !== false && r.HintsEnabled !== false)
+        ? '<span class="lobby-hints-badge" title="Hints are enabled in this room">💡 Hints On</span>'
+        : '<span class="lobby-ranked-badge" title="Hints disabled">🚫 No Hints</span>';
 
       card.innerHTML = `
         <div class="lobby-card-left">
           <span class="lobby-card-icon">${meta.icon || '🎲'}</span>
           <div class="lobby-card-info">
-            <h4>${escapeHtml(meta.shortName || game)} <span class="lobby-mode-badge ${modeClass}">${escapeHtml(modeLabels[mode] || mode)}</span> ${codeBadgeHtml}</h4>
+            <h4>${escapeHtml(meta.shortName || game)} <span class="lobby-mode-badge ${modeClass}">${escapeHtml(modeLabels[mode] || mode)}</span> ${codeBadgeHtml} ${hintsBadgeHtml}</h4>
             <div class="lobby-card-meta">Host: ${escapeHtml(host)} • ${escapeHtml(time)} <span class="lobby-status-badge ${statusClass}">${statusLabel}</span></div>
           </div>
         </div>
@@ -1945,6 +1983,10 @@ import {
       const sessionObj = data.session || data.Session;
       onSessionUpdated(sessionObj);
       connectStream(sessionObj.id || sessionObj.Id);
+      const roomHintsEnabled = sessionObj.hintsEnabled !== undefined ? sessionObj.hintsEnabled : (sessionObj.HintsEnabled !== undefined ? sessionObj.HintsEnabled : true);
+      if (roomHintsEnabled) {
+        showSpeechBubble('⚠️ Hints are enabled in this room. Using hints excludes the game from leaderboards.', 'Room Notice');
+      }
     } catch (e) {
       alert('Could not reach server to join room: ' + e.message);
     }
@@ -2215,7 +2257,97 @@ import {
     }
   }
 
+  function clearActiveHint(shouldRerender = false) {
+    activeHint = null;
+    if (hintBanner) hintBanner.classList.add('hidden');
+    if (btnHint) {
+      btnHint.classList.remove('hint-apply-ready');
+      btnHint.title = 'Get Hint';
+      btnHint.setAttribute('aria-label', 'Get Hint');
+      const iconSpan = btnHint.querySelector('.hint-btn-icon');
+      if (iconSpan) iconSpan.textContent = '💡';
+    }
+    if (shouldRerender && currentSession) renderBoard(currentSession);
+  }
+
+  function renderHintBanner(hint) {
+    if (!hintBanner || !hintText) return;
+    hintText.textContent = hint.reason || 'Suggested move highlighted.';
+    const meta = currentSession ? GAME_REGISTRY[currentSession.gameType] : null;
+    const isMulti = Boolean(meta && meta.supportsHeadToHead !== false && currentSession && currentSession.mode !== 'solo' && currentSession.mode !== 'daily');
+    if (hintIntentGroup) {
+      hintIntentGroup.classList.toggle('hidden', !isMulti);
+      hintIntentGroup.querySelectorAll('.pill-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.hintStance === (hint.stance || 'neutral'));
+      });
+    }
+    if (btnApplyHint) {
+      const canApply = (hint.x !== null && hint.x !== undefined) || Boolean(hint.placements && hint.placements.length > 0) || Boolean(hint.isPass);
+      btnApplyHint.classList.toggle('hidden', !canApply);
+    }
+    hintBanner.classList.remove('hidden');
+    if (btnHint) {
+      btnHint.classList.add('hint-apply-ready');
+      btnHint.title = 'Apply Hint';
+      btnHint.setAttribute('aria-label', 'Apply Hint');
+      const iconSpan = btnHint.querySelector('.hint-btn-icon');
+      if (iconSpan) iconSpan.textContent = '✅';
+    }
+  }
+
+  async function requestHint(stanceOverride = null) {
+    if (!currentSession || moveInFlight) return;
+    const stance = stanceOverride || (currentSession.aiStance || selectedStance || 'neutral');
+    try {
+      let data;
+      if (currentSession.isOffline || shouldForceOffline()) {
+        data = offlineEngine.getHint(currentSession.id, playerToken, stance);
+      } else {
+        const res = await fetchApi(`/api/session/${currentSession.id}/hint`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ playerToken, stance })
+        });
+        data = await readJsonResponse(res);
+        if (!res.ok) {
+          showSpeechBubble((data && data.error) || 'Could not get hint.', 'Hint');
+          return;
+        }
+      }
+      if (!data || !data.success || !data.hint) {
+        showSpeechBubble((data && data.error) || 'No hint available.', 'Hint');
+        return;
+      }
+      activeHint = data.hint;
+      if (data.session) {
+        currentSession = normalizeSession(data.session);
+      }
+      renderHintBanner(activeHint);
+      renderBoard(currentSession);
+    } catch (e) {
+      showSpeechBubble('Could not fetch hint: ' + e.message, 'Hint');
+    }
+  }
+
+  async function applyActiveHint() {
+    if (!activeHint || !currentSession || moveInFlight) return;
+    const h = activeHint;
+    clearActiveHint(false);
+    if (h.placements && h.placements.length > 0) {
+      await submitWordMove(h.placements, false);
+    } else if (h.isPass) {
+      await submitWordMove([], true);
+    } else if (h.digit !== null && h.digit !== undefined) {
+      await submitSudokuMove(h.x ?? 0, h.y ?? 0, h.digit);
+    } else if (h.toX !== null && h.toX !== undefined) {
+      await submitPieceMove(h.x ?? 0, h.y ?? 0, h.toX, h.toY ?? 0);
+    } else if (h.x !== null && h.x !== undefined) {
+      await submitMove(h.x, h.y ?? 0);
+    }
+  }
+
   async function submitMove(x, y) {
+    clearActiveHint(false);
     return postMovePayload({
       x: Number(x),
       y: Number(y),
@@ -2224,6 +2356,7 @@ import {
   }
 
   async function submitPieceMove(fromX, fromY, toX, toY) {
+    clearActiveHint(false);
     return postMovePayload({
       x: Number(fromX),
       y: Number(fromY),
@@ -2234,6 +2367,7 @@ import {
   }
 
   async function submitWordMove(placements, isPass) {
+    clearActiveHint(false);
     const first = placements && placements.length > 0 ? placements[0] : { x: 0, y: 0 };
     return postMovePayload({
       x: Number(first.x || 0),
@@ -2245,6 +2379,7 @@ import {
   }
 
   async function submitSudokuMove(x, y, digit) {
+    clearActiveHint(false);
     return postMovePayload({
       x: Number(x),
       y: Number(y),
@@ -2431,6 +2566,19 @@ import {
     // Undo button
     if (btnUndo) {
       btnUndo.classList.toggle('hidden', !session.canUndo || isSpectator);
+    }
+
+    // Hint button (visible when game in progress, hints enabled, and human's turn)
+    if (btnHint) {
+      const canHint = session.status === 'InProgress' &&
+        session.hintsEnabled !== false &&
+        !session.isAiTurn &&
+        !isSpectator &&
+        replayIndex === null;
+      btnHint.classList.toggle('hidden', !canHint);
+      if (!canHint && activeHint) {
+        clearActiveHint(false);
+      }
     }
 
     // Room tag
@@ -2834,6 +2982,31 @@ import {
       btnUndo.addEventListener('click', () => undoMove());
     }
 
+    // Hint button (two-step: first click shows hint, second click applies it)
+    if (btnHint) {
+      btnHint.addEventListener('click', () => {
+        if (activeHint) {
+          applyActiveHint();
+        } else {
+          requestHint();
+        }
+      });
+    }
+    if (btnApplyHint) {
+      btnApplyHint.addEventListener('click', () => applyActiveHint());
+    }
+    if (btnCloseHint) {
+      btnCloseHint.addEventListener('click', () => clearActiveHint(true));
+    }
+    if (hintIntentGroup) {
+      hintIntentGroup.querySelectorAll('.pill-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const st = btn.dataset.hintStance || 'neutral';
+          requestHint(st);
+        });
+      });
+    }
+
     // Reset Series button
     if (btnResetSeries) {
       btnResetSeries.addEventListener('click', () => {
@@ -3190,6 +3363,29 @@ import {
       });
     });
 
+    document.querySelectorAll('#group-stance .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#group-stance .pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedStance = btn.dataset.stance || 'neutral';
+      });
+    });
+
+    document.querySelectorAll('#group-hints-enabled .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#group-hints-enabled .pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedHintsEnabled = btn.dataset.hints !== 'off';
+      });
+    });
+
+    document.querySelectorAll('#group-setting-stance .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#group-setting-stance .pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+
     tabHost.addEventListener('click', () => {
       tabHost.classList.add('active');
       tabJoin.classList.remove('active');
@@ -3503,6 +3699,7 @@ import {
 
     setupEvents();
     selectedDiff = clientDefaultDiff;
+    selectedStance = clientDefaultStance;
     selectedTimerSeconds = clientDefaultTimer;
     updateGridSizePills(clientFavGame);
     renderStatsUI();
@@ -3521,6 +3718,12 @@ import {
     // Set initial active difficulty, variant & turn timer from preferences
     document.querySelectorAll('#group-diff .pill-btn').forEach(b => {
       b.classList.toggle('active', (b.dataset.diff || b.dataset.difficulty) === clientDefaultDiff);
+    });
+    document.querySelectorAll('#group-stance .pill-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.stance === clientDefaultStance);
+    });
+    document.querySelectorAll('#group-setting-stance .pill-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.stance === clientDefaultStance);
     });
     document.querySelectorAll('#group-turn-timer .pill-btn').forEach(b => {
       b.classList.toggle('active', Number(b.dataset.timer || 0) === Number(clientDefaultTimer));

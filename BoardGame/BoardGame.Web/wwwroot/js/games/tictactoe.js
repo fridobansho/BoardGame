@@ -1,4 +1,4 @@
-import { LINE_4_DIRS, checkBounds, cloneGrid, hasTargetInARow } from './shared.js';
+import { LINE_4_DIRS, checkBounds, cloneGrid, hasTargetInARow, getDrawScore, combineStanceHeuristic } from './shared.js';
 
 function tttEffectiveTarget(s) {
   if (s.variant === 'gomoku' && Math.max(s.width, s.height) >= 5) return 5;
@@ -107,7 +107,7 @@ function tttEvaluateCell(grid, x, y, symbol, target, exactOnly) {
   return score;
 }
 
-function tttGetSmartAiMove(s, playerIndex) {
+function tttGetSmartAiMove(s, playerIndex, stance = 'neutral') {
   const grid = cloneGrid(s.grid);
   const mySym = playerIndex === 0 ? 'X' : 'O';
   const oppSym = playerIndex === 0 ? 'O' : 'X';
@@ -176,7 +176,11 @@ function tttGetSmartAiMove(s, playerIndex) {
     if (isMisere) {
       totalScore = attackScore >= 100000 ? -1000000 : (-attackScore * 2 - Math.floor(defenseScore / 2));
     } else {
-      totalScore = attackScore >= 100000 ? 1000000 : (defenseScore >= 100000 ? 500000 : (attackScore * 2 + defenseScore));
+      totalScore = attackScore >= 100000
+        ? (stance === 'counter' ? 400000 : 1000000)
+        : (defenseScore >= 100000
+          ? ((stance === 'counter' || stance === 'passive') ? 900000 : 500000)
+          : combineStanceHeuristic(attackScore * 2, -defenseScore, stance));
     }
     if (totalScore > bestScore || (totalScore === bestScore && Math.random() < 0.5)) {
       bestScore = totalScore;
@@ -197,8 +201,9 @@ function renderGomoku(session, ctx) {
     for (let x = 0; x < session.width; x++) {
       const val = session.grid[y] && session.grid[y][x] ? session.grid[y][x] : '';
       const isLastMove = session.lastMoveX === x && session.lastMoveY === y;
+      const isHint = ctx.activeHint && ctx.activeHint.x === x && ctx.activeHint.y === y;
       const cell = document.createElement('button');
-      cell.className = 'gomoku-cell' + (isLastMove ? ' last-move' : '');
+      cell.className = 'gomoku-cell' + (isLastMove ? ' last-move' : '') + (isHint ? ' hint-cell' : '');
       cell.disabled = !canPlay || (val !== '' && val !== ' ');
       cell.setAttribute('aria-label', `Row ${y + 1}, Column ${x + 1}`);
 
@@ -282,8 +287,8 @@ export default {
       if (tttHasWon(s.grid, 'O', target, exactOnly)) return isMisere ? [0] : [1];
       return tttIsFull(s.grid) ? [0, 1] : [];
     },
-    selectAiMove(s, playerIndex, isSmart) {
-      return isSmart ? { type: 'loc', ...tttGetSmartAiMove(s, playerIndex) } : null;
+    selectAiMove(s, playerIndex, isSmart, stance = 'neutral') {
+      return isSmart ? { type: 'loc', ...tttGetSmartAiMove(s, playerIndex, stance) } : null;
     }
   },
   render(session, ctx) {
@@ -309,7 +314,8 @@ export default {
         const cell = document.createElement('div');
         const isLastMove = (session.lastMoveX !== null && session.lastMoveY !== null &&
                             x === session.lastMoveX && y === session.lastMoveY);
-        cell.className = 'ttt-cell' + (isLastMove ? ' last-move' : '');
+        const isHint = ctx.activeHint && ctx.activeHint.x === x && ctx.activeHint.y === y;
+        cell.className = 'ttt-cell' + (isLastMove ? ' last-move' : '') + (isHint ? ' hint-cell' : '');
         const piece = (session.grid && session.grid[y] && session.grid[y][x]) || ' ';
 
         if (piece === 'X') {

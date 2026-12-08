@@ -1,12 +1,14 @@
 namespace BoardGame.Library.Implementations.Chomp
 {
+    using Enumerations;
     using Interfaces;
     using System;
     using System.Collections.Concurrent;
     using System.Collections.Generic;
 
-    public class SmartChompPlayer : IPlayer
+    public class SmartChompPlayer : IStanceAwarePlayer
     {
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         private static readonly ConcurrentDictionary<string, bool> Memo = new ConcurrentDictionary<string, bool>();
 
         public string Name { get; }

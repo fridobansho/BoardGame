@@ -1,10 +1,13 @@
 namespace BoardGame.Library.Implementations.Checkers
 {
     using System;
+    using Enumerations;
     using Interfaces;
+    using Search;
 
-    public class SmartCheckersPlayer : IPlayer
+    public class SmartCheckersPlayer : IStanceAwarePlayer
     {
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         private readonly Random _random = new Random();
         private readonly string _symbol;
 
@@ -41,21 +44,91 @@ namespace BoardGame.Library.Implementations.Checkers
                 return SelectBreakthroughMove(board, validMoves, side, oppSide, IsGiveaway);
             }
 
-            PieceMove bestMove = validMoves[0];
-            int bestScore = int.MinValue;
             var simBoard = CheckersLogic.CloneBoard(board);
-
-            foreach (var move in validMoves)
-            {
-                int score = EvaluateMove(board, simBoard, move, side, oppSide, IsGiveaway);
-                if (score > bestScore || (score == bestScore && _random.Next(2) == 0))
+            var (bestMove, _) = AlphaBetaSearcher.FindBestMove<IBoard, PieceMove>(
+                simBoard,
+                4,
+                Stance,
+                (b, s) => CheckersLogic.GetValidMovesForSide(b, s == 1 ? side : oppSide, MandatoryCapture, false),
+                (b, move, s) =>
                 {
-                    bestScore = score;
-                    bestMove = move;
+                    var snap = SaveSnapshot(b);
+                    SimulateMove(b, move, s == 1 ? side : oppSide);
+                    return snap;
+                },
+                (b, _, undo) => RestoreSnapshot(b, (IPiece[,])undo),
+                (b, ply) =>
+                {
+                    var myMoves = CheckersLogic.GetValidMovesForSide(b, side, MandatoryCapture, false);
+                    var oppMoves = CheckersLogic.GetValidMovesForSide(b, oppSide, MandatoryCapture, false);
+                    if (myMoves.Count == 0) return IsGiveaway ? AlphaBetaSearcher.WinScore - ply : -(AlphaBetaSearcher.WinScore - ply);
+                    if (oppMoves.Count == 0) return IsGiveaway ? -(AlphaBetaSearcher.WinScore - ply) : AlphaBetaSearcher.WinScore - ply;
+                    return null;
+                },
+                (b, _) => EvaluateCheckersBoard(b, side, oppSide, IsGiveaway, Stance));
+
+            return bestMove ?? validMoves[0];
+        }
+
+        private static IPiece[,] SaveSnapshot(IBoard board)
+        {
+            var snap = new IPiece[board.Width, board.Height];
+            for (int x = 0; x < board.Width; x++)
+                for (int y = 0; y < board.Height; y++)
+                    snap[x, y] = board.PieceAt(x, y);
+            return snap;
+        }
+
+        private static void RestoreSnapshot(IBoard board, IPiece[,] snap)
+        {
+            for (int x = 0; x < board.Width; x++)
+                for (int y = 0; y < board.Height; y++)
+                    board.PieceAt(x, y, snap[x, y]);
+        }
+
+        private static int EvaluateCheckersBoard(IBoard board, string side, string oppSide, bool isGiveaway, AiStance stance)
+        {
+            int myScore = 0, oppScore = 0;
+            string myKing = side == RedCheckerPiece.Red.Value ? RedKingPiece.RedKing.Value : BlackKingPiece.BlackKing.Value;
+            string oppKing = oppSide == RedCheckerPiece.Red.Value ? RedKingPiece.RedKing.Value : BlackKingPiece.BlackKing.Value;
+
+            for (int x = 0; x < board.Width; x++)
+            {
+                for (int y = 0; y < board.Height; y++)
+                {
+                    string v = board.PieceAt(x, y)?.Value ?? BlankPiece.BlankValue;
+                    if (v == BlankPiece.BlankValue) continue;
+
+                    int centerBonus = 4 - Math.Abs(x - board.Width / 2);
+                    int edgeBonus = (x == 0 || x == board.Width - 1) ? 8 : 0;
+
+                    if (v == side)
+                    {
+                        int adv = side == RedCheckerPiece.Red.Value ? (board.Height - 1 - y) : y;
+                        myScore += 100 + adv * 6 + centerBonus * 3 + edgeBonus;
+                    }
+                    else if (v == myKing)
+                    {
+                        myScore += 180 + centerBonus * 5 + edgeBonus;
+                    }
+                    else if (v == oppSide)
+                    {
+                        int adv = oppSide == RedCheckerPiece.Red.Value ? (board.Height - 1 - y) : y;
+                        oppScore += 100 + adv * 6 + centerBonus * 3 + edgeBonus;
+                    }
+                    else if (v == oppKing)
+                    {
+                        oppScore += 180 + centerBonus * 5 + edgeBonus;
+                    }
                 }
             }
 
-            return bestMove;
+            if (isGiveaway)
+            {
+                (myScore, oppScore) = (oppScore, myScore);
+            }
+
+            return AlphaBetaSearcher.CombineStanceHeuristic(myScore, oppScore, stance);
         }
 
         private PieceMove SelectBreakthroughMove(

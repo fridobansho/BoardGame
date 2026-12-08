@@ -1,12 +1,15 @@
 namespace BoardGame.Library.Implementations.ConnectFour
 {
+    using Enumerations;
     using Interfaces;
+    using Search;
     using System;
     using System.Collections.Generic;
 
-    public class ConnectFourPlayer : IPlayer
+    public class ConnectFourPlayer : IStanceAwarePlayer
     {
         public string Name { get; }
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         internal string AssignedSymbol { get; set; }
         internal int TargetLength { get; set; } = 4;
         internal bool IsMisere { get; set; } = false;
@@ -134,31 +137,93 @@ namespace BoardGame.Library.Implementations.ConnectFour
                 }
             }
 
-            // 3. Center outward preference
+            // 3. Depth-5 Alpha-Beta search with center-column move ordering & stance weights
+            var orderedCols = new List<int>();
             foreach (var col in columnPreference)
             {
-                if (validCols.Contains(col))
+                if (validCols.Contains(col)) orderedCols.Add(col);
+            }
+
+            int searchDepth = board.Width * board.Height <= 42 ? 5 : 4;
+            var (bestCol, _) = AlphaBetaSearcher.FindBestMove<IBoard, int>(
+                sim,
+                searchDepth,
+                Stance,
+                (b, _) =>
                 {
-                    int row = ApplyGravity(sim, col, myPiece);
-                    if (row >= 0)
+                    var cols = new List<int>();
+                    foreach (var c in columnPreference)
                     {
-                        bool givesOppWin = false;
-                        if (sim.PieceAt(col, 0).Value == BlankPiece.BlankValue)
+                        if (b.PieceAt(c, 0).Value == BlankPiece.BlankValue) cols.Add(c);
+                    }
+                    return cols;
+                },
+                (b, col, side) => ApplyGravity(b, col, side == 1 ? myPiece : oppPiece),
+                (b, col, undo) =>
+                {
+                    int row = (int)undo;
+                    if (row >= 0) b.PieceAt(col, row, BlankPiece.Blank);
+                },
+                (b, ply) =>
+                {
+                    if (HasWon(b, myPiece, target)) return AlphaBetaSearcher.WinScore - ply;
+                    if (HasWon(b, oppPiece, target)) return -(AlphaBetaSearcher.WinScore - ply);
+                    bool full = true;
+                    for (int x = 0; x < b.Width; x++)
+                    {
+                        if (b.PieceAt(x, 0).Value == BlankPiece.BlankValue) { full = false; break; }
+                    }
+                    return full ? AlphaBetaSearcher.GetDrawScore(Stance) : null;
+                },
+                (b, _) => EvaluateBoardStance(b, myPiece, oppPiece, target, center, Stance));
+
+            return new Location(bestCol, 0);
+        }
+
+        private static int EvaluateBoardStance(IBoard board, IPiece myPiece, IPiece oppPiece, int target, int center, AiStance stance)
+        {
+            int myAdv = 0;
+            int oppThreat = 0;
+
+            for (int y = 0; y < board.Height; y++)
+            {
+                var p = board.PieceAt(center, y);
+                if (p?.Value == myPiece.Value) myAdv += 4;
+                else if (p?.Value == oppPiece.Value) oppThreat += 4;
+            }
+
+            (int dx, int dy)[] dirs = { (1, 0), (0, 1), (1, 1), (1, -1) };
+            for (int x = 0; x < board.Width; x++)
+            {
+                for (int y = 0; y < board.Height; y++)
+                {
+                    foreach (var (dx, dy) in dirs)
+                    {
+                        int endX = x + (target - 1) * dx;
+                        int endY = y + (target - 1) * dy;
+                        if (!board.CheckBounds(endX, endY)) continue;
+
+                        int myCnt = 0, oppCnt = 0;
+                        for (int k = 0; k < target; k++)
                         {
-                            int oppRow = ApplyGravity(sim, col, oppPiece);
-                            if (oppRow >= 0)
-                            {
-                                givesOppWin = HasWon(sim, oppPiece, target);
-                                sim.PieceAt(col, oppRow, BlankPiece.Blank);
-                            }
+                            string v = board.PieceAt(x + k * dx, y + k * dy)?.Value ?? BlankPiece.BlankValue;
+                            if (v == myPiece.Value) myCnt++;
+                            else if (v == oppPiece.Value) oppCnt++;
                         }
-                        sim.PieceAt(col, row, BlankPiece.Blank);
-                        if (!givesOppWin) return new Location(col, 0);
+
+                        if (oppCnt == 0 && myCnt > 0)
+                        {
+                            myAdv += myCnt == target - 1 ? 50 : myCnt == target - 2 ? 10 : 2;
+                        }
+                        else if (myCnt == 0 && oppCnt > 0)
+                        {
+                            oppThreat += oppCnt == target - 1 ? 55 : oppCnt == target - 2 ? 11 : 2;
+                        }
                     }
                 }
             }
 
-            return new Location(validCols[0], 0);
+            return AlphaBetaSearcher.CombineStanceHeuristic(myAdv, oppThreat, stance);
         }
 
         private static int[] GenerateColumnPreference(int width, int center)

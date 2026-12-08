@@ -1,12 +1,14 @@
 namespace BoardGame.Addon.RaceDice.Implementations.Ludo
 {
     using System.Linq;
+    using BoardGame.Library.Enumerations;
     using BoardGame.Library.Implementations;
     using BoardGame.Library.Interfaces;
 
     /// <summary>Heuristic AI for Ludo prioritizing finishes, captures, entries, and safe squares.</summary>
-    public sealed class SmartLudoPlayer : IPlayer
+    public sealed class SmartLudoPlayer : IStanceAwarePlayer
     {
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         private static readonly int[] SafeSquares = { 0, 8, 13, 21, 26, 34, 39, 47 };
         private readonly LudoLogic _logic;
 
@@ -46,8 +48,10 @@ namespace BoardGame.Addon.RaceDice.Implementations.Ludo
                 int globalSq = LudoLogic.ToGlobalSquare(pIdx, nextProg);
                 if (globalSq >= 0)
                 {
-                    if (SafeSquares.Contains(globalSq)) score += 45;
-                    else if (_logic.Tokens[oppIdx].Any(ot => LudoLogic.ToGlobalSquare(oppIdx, ot) == globalSq)) score += 150;
+                    if (SafeSquares.Contains(globalSq))
+                        score += (Stance == AiStance.Passive || Stance == AiStance.CounterDraw) ? 95 : 45;
+                    else if (_logic.Tokens[oppIdx].Any(ot => LudoLogic.ToGlobalSquare(oppIdx, ot) == globalSq))
+                        score += Stance == AiStance.Aggressive ? 210 : 150;
                 }
 
                 if (score > bestScore)

@@ -2,6 +2,7 @@ namespace BoardGame.Library.Implementations.Minesweeper
 {
     using System;
     using System.Collections.Generic;
+    using Enumerations;
     using Interfaces;
 
     /// <summary>Plugin definition for Minesweeper.</summary>
@@ -101,6 +102,103 @@ namespace BoardGame.Library.Implementations.Minesweeper
             }
 
             return base.TryParseMove(input, board, player, logic, out result, out error);
+        }
+
+        public override GameHintResult GetHint(IBoard board, IGameLogic gameLogic, IPlayer player, AiStance stance = AiStance.Neutral)
+        {
+            if (board == null) return null;
+
+            bool anyRevealed = false;
+            int bestGuessX = -1, bestGuessY = -1;
+            double bestRisk = 2.0;
+
+            for (int y = 0; y < board.Height; y++)
+            {
+                for (int x = 0; x < board.Width; x++)
+                {
+                    string v = board.PieceAt(x, y)?.Value ?? "H";
+                    if (v != "H" && v != "F") anyRevealed = true;
+                    if (v.Length == 1 && v[0] >= '1' && v[0] <= '8')
+                    {
+                        int clue = v[0] - '0';
+                        int flagged = 0;
+                        var hidden = new List<(int X, int Y)>();
+                        for (int dy = -1; dy <= 1; dy++)
+                        {
+                            for (int dx = -1; dx <= 1; dx++)
+                            {
+                                if (dx == 0 && dy == 0) continue;
+                                int nx = x + dx, ny = y + dy;
+                                if (!board.CheckBounds(nx, ny)) continue;
+                                string nv = board.PieceAt(nx, ny)?.Value ?? "H";
+                                if (nv == "F") flagged++;
+                                else if (nv == "H") hidden.Add((nx, ny));
+                            }
+                        }
+
+                        if (hidden.Count > 0)
+                        {
+                            if (flagged == clue)
+                            {
+                                return new GameHintResult(
+                                    X: hidden[0].X,
+                                    Y: hidden[0].Y,
+                                    HintType: "solve",
+                                    Reason: $"Guaranteed safe cell at ({hidden[0].X}, {hidden[0].Y}) — all {clue} adjacent mines are flagged.",
+                                    Stance: stance);
+                            }
+                            if (flagged + hidden.Count == clue)
+                            {
+                                return new GameHintResult(
+                                    X: hidden[0].X,
+                                    Y: hidden[0].Y,
+                                    Digit: 1,
+                                    HintType: "solve",
+                                    Reason: $"Guaranteed mine at ({hidden[0].X}, {hidden[0].Y}) — flag it!",
+                                    Stance: stance);
+                            }
+
+                            double risk = (double)(clue - flagged) / hidden.Count;
+                            if (risk < bestRisk)
+                            {
+                                bestRisk = risk;
+                                bestGuessX = hidden[0].X;
+                                bestGuessY = hidden[0].Y;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!anyRevealed)
+            {
+                int cx = board.Width / 2;
+                int cy = board.Height / 2;
+                return new GameHintResult(X: cx, Y: cy, HintType: "solve", Reason: $"First click is always safe — start near the center ({cx}, {cy}).", Stance: stance);
+            }
+
+            if (bestGuessX >= 0)
+            {
+                return new GameHintResult(
+                    X: bestGuessX,
+                    Y: bestGuessY,
+                    HintType: "solve",
+                    Reason: $"Lowest-risk frontier cell at ({bestGuessX}, {bestGuessY}) (~{(int)Math.Round(bestRisk * 100)}% mine chance).",
+                    Stance: stance);
+            }
+
+            for (int y = 0; y < board.Height; y++)
+            {
+                for (int x = 0; x < board.Width; x++)
+                {
+                    if ((board.PieceAt(x, y)?.Value ?? "H") == "H")
+                    {
+                        return new GameHintResult(X: x, Y: y, HintType: "solve", Reason: $"Explore unrevealed cell ({x}, {y}).", Stance: stance);
+                    }
+                }
+            }
+
+            return null;
         }
     }
 }

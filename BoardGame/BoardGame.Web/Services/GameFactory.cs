@@ -1,5 +1,6 @@
 namespace BoardGame.Web.Services;
 
+using BoardGame.Library.Enumerations;
 using BoardGame.Library.Implementations;
 using BoardGame.Library.Interfaces;
 
@@ -30,7 +31,12 @@ public static class GameFactory
         return (plugin.GameType, finalVariant, board, gameLogic);
     }
 
-    public static IPlayer CreateAiPlayer(string gameType, string difficulty, string name, IGameLogic? gameLogic = null)
+    public static IPlayer CreateAiPlayer(
+        string gameType,
+        string difficulty,
+        string name,
+        IGameLogic? gameLogic = null,
+        AiStance stance = AiStance.Neutral)
     {
         if (difficulty != "smart")
         {
@@ -42,6 +48,10 @@ public static class GameFactory
             var smartAi = gameLogic != null ? plugin.CreateSmartAiPlayer(name, gameLogic) : plugin.CreateSmartAiPlayer(name, null!);
             if (smartAi != null)
             {
+                if (smartAi is IStanceAwarePlayer stanceAware)
+                {
+                    stanceAware.Stance = stance;
+                }
                 return smartAi;
             }
         }

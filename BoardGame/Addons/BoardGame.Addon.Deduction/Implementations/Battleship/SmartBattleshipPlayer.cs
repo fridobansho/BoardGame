@@ -2,11 +2,13 @@ namespace BoardGame.Addon.Deduction.Implementations.Battleship
 {
     using System;
     using System.Collections.Generic;
+    using BoardGame.Library.Enumerations;
     using BoardGame.Library.Implementations;
     using BoardGame.Library.Interfaces;
 
-    public sealed class SmartBattleshipPlayer : IPlayer
+    public sealed class SmartBattleshipPlayer : IStanceAwarePlayer
     {
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         private readonly BattleshipLogic _logic;
         private readonly Random _rng = new();
 

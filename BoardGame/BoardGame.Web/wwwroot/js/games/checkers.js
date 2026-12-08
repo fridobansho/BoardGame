@@ -1,4 +1,4 @@
-import { checkBounds, cloneGrid, randInt } from './shared.js';
+import { checkBounds, cloneGrid, randInt, alphaBetaSearch, combineStanceHeuristic } from './shared.js';
 
 function checkersIsPlayerPiece(val, side) {
   if (!val || !side) return false;
@@ -220,7 +220,7 @@ function checkersSimulateMove(grid, move, side, isBreakthrough) {
   }
 }
 
-function checkersGetSmartAiMove(s, playerIndex) {
+function checkersGetSmartAiMove(s, playerIndex, stance = 'neutral') {
   const side = playerIndex === 0 ? 'R' : 'B';
   const oppSide = side === 'R' ? 'B' : 'R';
   const isBreakthrough = s.variant === 'breakthrough' || s.variant === 'breakthrough_misere';
@@ -260,48 +260,51 @@ function checkersGetSmartAiMove(s, playerIndex) {
     return bestMove;
   }
 
-  let bestScore = -Infinity;
-  let bestMove = validMoves[0];
-  for (const move of validMoves) {
-    let score = 0;
-    const isCapture = Math.abs(move.path[1].x - move.path[0].x) === 2;
-    if (isCapture) score += (move.path.length - 1) * 150;
+  const sim = cloneGrid(s.grid);
+  const myKing = side === 'R' ? 'RK' : 'BK';
+  const oppKing = oppSide === 'R' ? 'RK' : 'BK';
 
-    const pieceVal = s.grid[move.fromY][move.fromX];
-    const wasKing = checkersIsKing(pieceVal);
-    const promotes = !wasKing && ((side === 'R' && move.toY === 0) || (side === 'B' && move.toY === s.height - 1));
-    if (promotes) score += 120;
-
-    const sim = cloneGrid(s.grid);
-    checkersSimulateMove(sim, move, side, false);
-    const oppCaptures = checkersGetCaptureMoves(sim, oppSide);
-    if (oppCaptures.length > 0) {
-      let maxOppLoss = 0;
-      for (const cap of oppCaptures) {
-        const loss = (cap.path.length - 1) * 110;
-        if (loss > maxOppLoss) maxOppLoss = loss;
+  const { bestMove } = alphaBetaSearch({
+    state: sim,
+    maxDepth: 4,
+    stance,
+    getMoves: (g, turnSide) => checkersGetValidMoves(g, turnSide === 1 ? side : oppSide, mandatoryCapture, false),
+    applyMove: (g, mv, turnSide) => {
+      const snap = cloneGrid(g);
+      checkersSimulateMove(g, mv, turnSide === 1 ? side : oppSide, false);
+      return snap;
+    },
+    undoMove: (g, _mv, snap) => {
+      for (let y = 0; y < g.length; y++) g[y] = snap[y];
+    },
+    evaluateTerminal: (g, ply) => {
+      const myMvs = checkersGetValidMoves(g, side, mandatoryCapture, false);
+      const oppMvs = checkersGetValidMoves(g, oppSide, mandatoryCapture, false);
+      if (myMvs.length === 0) return isGiveaway ? 100000 - ply : -(100000 - ply);
+      if (oppMvs.length === 0) return isGiveaway ? -(100000 - ply) : 100000 - ply;
+      return null;
+    },
+    evaluateHeuristic: (g) => {
+      let myScore = 0, oppScore = 0;
+      const h = g.length, w = g[0].length;
+      for (let x = 0; x < w; x++) {
+        for (let y = 0; y < h; y++) {
+          const v = g[y][x];
+          if (v === ' ') continue;
+          const center = 4 - Math.abs(x - Math.floor(w / 2));
+          const edge = (x === 0 || x === w - 1) ? 8 : 0;
+          if (v === side) myScore += 100 + (side === 'R' ? h - 1 - y : y) * 6 + center * 3 + edge;
+          else if (v === myKing) myScore += 180 + center * 5 + edge;
+          else if (v === oppSide) oppScore += 100 + (oppSide === 'R' ? h - 1 - y : y) * 6 + center * 3 + edge;
+          else if (v === oppKing) oppScore += 180 + center * 5 + edge;
+        }
       }
-      score -= maxOppLoss;
+      if (isGiveaway) [myScore, oppScore] = [oppScore, myScore];
+      return combineStanceHeuristic(myScore, oppScore, stance);
     }
+  });
 
-    const oppHasMoves = oppCaptures.length > 0 || checkersHasStepMoves(sim, oppSide);
-    if (!oppHasMoves) score += 10000;
-
-    const centerDist = Math.abs(move.toX - Math.floor(s.width / 2));
-    score += (4 - centerDist) * 5;
-    if (!wasKing) {
-      const adv = side === 'R' ? (s.height - 1 - move.toY) : move.toY;
-      score += adv * 8;
-    }
-    if (move.toX === 0 || move.toX === s.width - 1) score += 12;
-    if (isGiveaway) score = -score;
-
-    if (score > bestScore || (score === bestScore && Math.random() < 0.5)) {
-      bestScore = score;
-      bestMove = move;
-    }
-  }
-  return bestMove;
+  return bestMove || validMoves[0];
 }
 
 function isOwnCheckerPiece(val, turnIndex) {
@@ -451,9 +454,9 @@ export default {
       }
       return [];
     },
-    selectAiMove(s, playerIndex, isSmart) {
+    selectAiMove(s, playerIndex, isSmart, stance = 'neutral') {
       if (isSmart) {
-        const mv = checkersGetSmartAiMove(s, playerIndex);
+        const mv = checkersGetSmartAiMove(s, playerIndex, stance);
         return mv ? { type: 'piece', ...mv } : null;
       }
       const side = playerIndex === 0 ? 'R' : 'B';
@@ -495,12 +498,16 @@ export default {
         const isDark = (x + y) % 2 === 1;
         const isSelected = ctx.selectedChecker && ctx.selectedChecker.x === x && ctx.selectedChecker.y === y;
         const isLastMove = session.lastMoveX === x && session.lastMoveY === y;
+        const isHintFrom = ctx.activeHint && ctx.activeHint.x === x && ctx.activeHint.y === y;
+        const isHintTo = ctx.activeHint && ctx.activeHint.toX === x && ctx.activeHint.toY === y;
 
         const cell = document.createElement('button');
         cell.type = 'button';
         cell.className = 'checkers-cell ' + (isDark ? 'dark-square' : 'light-square') +
           (isSelected ? ' selected' : '') +
-          (isLastMove ? ' last-move' : '');
+          (isLastMove ? ' last-move' : '') +
+          (isHintFrom ? ' hint-from' : '') +
+          (isHintTo ? ' hint-to' : '');
         cell.setAttribute('aria-label', `Row ${y + 1}, Column ${x + 1}`);
 
         if (val === 'R' || val === 'RK' || val === 'B' || val === 'BK' || val === 'W') {

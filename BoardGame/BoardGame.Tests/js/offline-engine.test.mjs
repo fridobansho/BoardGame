@@ -425,3 +425,29 @@ test('Expansion Packs: offline engine parity for Race, Card, Deduction, and Terr
   const dom = engine.createSession({ gameType: 'dominoes', mode: 'ai-vs-ai' });
   assert.equal(engine.stepAiMove(dom.session.id).success, true);
 });
+
+test('Hints, AI stances, and leaderboard exclusion across offline games', () => {
+  const engine = createEngine();
+  const sampleGames = ['connect4', 'tictactoe', 'othello', 'checkers', 'sudoku', 'minesweeper', 'wordle', 'mastermind', 'freecell', 'klondike', 'mancala', 'hex', 'chomp'];
+
+  for (const g of sampleGames) {
+    const mode = ['sudoku', 'minesweeper', 'wordle', 'mastermind', 'freecell', 'klondike'].includes(g) ? 'solo' : 'pass-and-play';
+    const created = engine.createSession({ gameType: g, mode, aiStance: 'counter' });
+    const h = engine.getHint(created.session.id, created.playerToken, 'counter');
+    assert.equal(h.success, true, `Expected hint for ${g}: ${h.error}`);
+    assert.ok(h.hint && h.hint.reason, `Expected hint reason for ${g}`);
+    assert.equal(h.session.hintsUsed, true);
+  }
+
+  // Hinted game excluded from leaderboard
+  const hinted = engine.createSession({ gameType: 'tictactoe', mode: 'pass-and-play', player1Name: 'HintOffline' });
+  assert.equal(engine.getHint(hinted.session.id, hinted.playerToken, 'neutral').success, true);
+  engine.makeMove(hinted.session.id, { x: 0, y: 0 });
+  engine.makeMove(hinted.session.id, { x: 0, y: 1 });
+  engine.makeMove(hinted.session.id, { x: 1, y: 0 });
+  engine.makeMove(hinted.session.id, { x: 1, y: 1 });
+  const win = engine.makeMove(hinted.session.id, { x: 2, y: 0 });
+  assert.equal(win.session.status, 'Finished');
+  const lb = engine.getLeaderboard('tictactoe', 'pass-and-play');
+  assert.equal(lb.entries.some(e => e.playerName === 'HintOffline'), false);
+});

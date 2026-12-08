@@ -2,6 +2,7 @@ namespace BoardGame.Library.Interfaces
 {
     using System;
     using System.Collections.Generic;
+    using Enumerations;
 
     /// <summary>
     /// Maps an alias or sub-game identifier to a canonical plugin, optional variant, and default dimensions.
@@ -157,5 +158,8 @@ namespace BoardGame.Library.Interfaces
 
         /// <summary>Selects a fallback AI move if the primary AI player did not produce a valid move.</summary>
         IMove SelectFallbackAiMove(IBoard board, IGameLogic gameLogic, IPlayer aiPlayer, Func<IPlayer, IMove, bool> isMoveValid);
+
+        /// <summary>Computes a suggested next move or counter-move hint for <paramref name="player"/>.</summary>
+        GameHintResult GetHint(IBoard board, IGameLogic gameLogic, IPlayer player, AiStance stance = AiStance.Neutral);
     }
 }

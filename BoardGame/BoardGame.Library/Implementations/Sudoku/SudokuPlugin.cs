@@ -1,6 +1,7 @@
 namespace BoardGame.Library.Implementations.Sudoku
 {
     using System.Collections.Generic;
+    using Enumerations;
     using Interfaces;
 
     /// <summary>Plugin definition for Sudoku.</summary>
@@ -80,6 +81,65 @@ namespace BoardGame.Library.Implementations.Sudoku
             var move = new SudokuMove(input.X, input.Y, input.Digit.Value);
             result = new ParsedMoveResult(move, input.X, input.Y, $"{player.Name} placed {input.Digit.Value} at ({input.X}, {input.Y})");
             return true;
+        }
+
+        public override GameHintResult GetHint(IBoard board, IGameLogic gameLogic, IPlayer player, AiStance stance = AiStance.Neutral)
+        {
+            if (board == null || gameLogic is not SudokuLogic sudoku) return null;
+
+            int fallbackX = -1, fallbackY = -1, fallbackDigit = 0;
+
+            for (int y = 0; y < board.Height; y++)
+            {
+                for (int x = 0; x < board.Width; x++)
+                {
+                    if (SudokuLogic.GetDigitAt(board, x, y) != 0) continue;
+
+                    int solDigit = sudoku.GetSolutionAt(x, y);
+                    if (solDigit < 1 || solDigit > 9) continue;
+
+                    if (fallbackX < 0)
+                    {
+                        fallbackX = x;
+                        fallbackY = y;
+                        fallbackDigit = solDigit;
+                    }
+
+                    // Check if this cell is a naked single (only 1 candidate digit fits)
+                    int candidates = 0;
+                    for (int d = 1; d <= 9; d++)
+                    {
+                        if (sudoku.IsValidMove(board, player, new SudokuMove(x, y, d)))
+                        {
+                            candidates++;
+                        }
+                    }
+
+                    if (candidates == 1)
+                    {
+                        return new GameHintResult(
+                            X: x,
+                            Y: y,
+                            Digit: solDigit,
+                            HintType: "solve",
+                            Reason: $"Naked single: only {solDigit} fits at ({x}, {y}).",
+                            Stance: stance);
+                    }
+                }
+            }
+
+            if (fallbackX >= 0)
+            {
+                return new GameHintResult(
+                    X: fallbackX,
+                    Y: fallbackY,
+                    Digit: fallbackDigit,
+                    HintType: "solve",
+                    Reason: $"Next solvable cell: place {fallbackDigit} at ({fallbackX}, {fallbackY}).",
+                    Stance: stance);
+            }
+
+            return null;
         }
     }
 }

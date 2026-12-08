@@ -1,11 +1,13 @@
 namespace BoardGame.Addon.TerritoryTile.Implementations.Dominoes
 {
     using System.Linq;
+    using BoardGame.Library.Enumerations;
     using BoardGame.Library.Implementations;
     using BoardGame.Library.Interfaces;
 
-    public sealed class SmartDominoesPlayer : IPlayer
+    public sealed class SmartDominoesPlayer : IStanceAwarePlayer
     {
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         private readonly DominoesLogic _logic;
 
         public SmartDominoesPlayer(string name, DominoesLogic logic = null)

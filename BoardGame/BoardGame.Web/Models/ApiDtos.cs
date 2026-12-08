@@ -10,7 +10,9 @@ public record CreateSessionRequest(
     int? CustomWidth = null,
     int? CustomHeight = null,
     int? TimerSeconds = 0,
-    string? Variant = "standard"
+    string? Variant = "standard",
+    string? AiStance = "neutral",
+    bool? HintsEnabled = true
 );
 
 public record RoomSummaryDto(
@@ -23,7 +25,8 @@ public record RoomSummaryDto(
     bool CanJoin,
     bool CanSpectate,
     DateTime CreatedAt,
-    string TimeAgo
+    string TimeAgo,
+    bool HintsEnabled = true
 );
 
 public record TilePlacementDto(
@@ -82,6 +85,25 @@ public record UndoRequest(
     string? PlayerToken
 );
 
+public record HintRequest(
+    string? PlayerToken,
+    string? Stance = null
+);
+
+public record HintResponseDto(
+    int? X,
+    int? Y,
+    int? ToX,
+    int? ToY,
+    int? Digit,
+    List<TilePlacementDto>? Placements,
+    string? SuggestedText,
+    bool IsPass,
+    string HintType,
+    string Reason,
+    string Stance
+);
+
 public record ChatRequest(
     string Text,
     string? Sender
@@ -138,5 +160,9 @@ public record SessionStateDto(
     int TileBagCount = 0,
     string[][]? BonusGrid = null,
     string Variant = "standard",
-    Dictionary<string, string>? ExtraState = null
+    Dictionary<string, string>? ExtraState = null,
+    string AiStance = "neutral",
+    bool HintsEnabled = true,
+    bool HintsUsed = false,
+    int HintCount = 0
 );

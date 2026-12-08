@@ -89,6 +89,9 @@ export function normalizeGameConfig(req = {}) {
   }
 
   const aiDifficulty = (req.aiDifficulty ? String(req.aiDifficulty) : 'smart').trim().toLowerCase();
+  const rawStance = (req.aiStance ? String(req.aiStance) : 'neutral').trim().toLowerCase();
+  const aiStance = ['neutral', 'aggressive', 'passive', 'counter'].includes(rawStance) ? rawStance : 'neutral';
+  const hintsEnabled = req.hintsEnabled !== false;
   const cfg = plugin.engine.normalizeConfig({
     variant: normVariant,
     customWidth,
@@ -101,6 +104,8 @@ export function normalizeGameConfig(req = {}) {
     gameType: plugin.meta.id,
     mode,
     aiDifficulty,
+    aiStance,
+    hintsEnabled,
     variant: cfg.variant,
     width: cfg.width,
     height: cfg.height
@@ -194,6 +199,10 @@ export class OfflineSessionManager {
       gameType: cfg.gameType,
       mode: cfg.mode,
       aiDifficulty: cfg.aiDifficulty,
+      aiStance: cfg.aiStance,
+      hintsEnabled: cfg.hintsEnabled,
+      hintsUsed: false,
+      hintCount: 0,
       variant: cfg.variant,
       width: cfg.width,
       height: cfg.height,
@@ -478,6 +487,75 @@ export class OfflineSessionManager {
     return { success: true, session: this.toDto(s) };
   }
 
+  getHint(id, _playerToken, stanceOverride = null) {
+    const s = this.sessions.get(id);
+    if (!s) return { success: false, error: 'Session not found' };
+    if (s.hintsEnabled === false) return { success: false, error: 'Hints are disabled for this game.', session: this.toDto(s) };
+    if (s.status !== 'InProgress') return { success: false, error: 'Game is already over.', session: this.toDto(s) };
+    if (s.mode === 'ai-vs-ai' || (s.mode === 'vs-ai' && s.currentTurnIndex === 1)) {
+      return { success: false, error: 'Wait for your turn before requesting a hint.', session: this.toDto(s) };
+    }
+
+    const stance = (stanceOverride && ['neutral', 'aggressive', 'passive', 'counter'].includes(String(stanceOverride).toLowerCase()))
+      ? String(stanceOverride).toLowerCase()
+      : (s.aiStance || 'neutral');
+    const plugin = getGamePlugin(s.gameType);
+    const pIdx = s.currentTurnIndex;
+    let hint = null;
+
+    if (typeof plugin.engine.getHint === 'function') {
+      hint = plugin.engine.getHint(s, pIdx, stance);
+    }
+    if (!hint) {
+      const mv = typeof plugin.engine.selectAiMove === 'function'
+        ? plugin.engine.selectAiMove(s, pIdx, true, stance)
+        : this._selectAiMove(s, pIdx, stance);
+      if (mv) {
+        const hintType = stance === 'counter' ? 'counter' : 'best';
+        const label = stance === 'aggressive' ? 'Aggressive best move'
+          : stance === 'passive' ? 'Defensive move'
+          : stance === 'counter' ? 'Counter / draw-seeking move'
+          : 'Best next move';
+        if (mv.type === 'piece') {
+          hint = {
+            x: mv.fromX, y: mv.fromY, toX: mv.toX, toY: mv.toY,
+            hintType,
+            reason: `${label}: move (${mv.fromX}, ${mv.fromY}) → (${mv.toX}, ${mv.toY}).`,
+            stance
+          };
+        } else if (mv.type === 'word') {
+          hint = {
+            x: mv.placements?.[0]?.x ?? null,
+            y: mv.placements?.[0]?.y ?? null,
+            placements: mv.placements ?? null,
+            isPass: Boolean(mv.isPass),
+            hintType,
+            reason: mv.isPass ? 'Pass your turn.' : `${label}: play ${mv.placements?.length || 0} tile(s).`,
+            stance
+          };
+        } else if (mv.x !== undefined && mv.y !== undefined) {
+          const dispY = typeof plugin.engine.resolveDisplayY === 'function'
+            ? plugin.engine.resolveDisplayY(s, mv.x, mv.y)
+            : mv.y;
+          hint = {
+            x: mv.x, y: dispY,
+            hintType,
+            reason: `${label}: play at (${mv.x}, ${dispY}).`,
+            stance
+          };
+        }
+      }
+    }
+
+    if (!hint) return { success: false, error: 'No hint available for the current board state.', session: this.toDto(s) };
+
+    s.hintsUsed = true;
+    s.hintCount = (s.hintCount || 0) + 1;
+    s.updatedAt = new Date().toISOString();
+    this._saveSessions();
+    return { success: true, hint, session: this.toDto(s) };
+  }
+
   _resetInternal(s, isRematch) {
     const plugin = getGamePlugin(s.gameType);
     initializeGameBoard(s);
@@ -494,6 +572,8 @@ export class OfflineSessionManager {
     s.lastMoveText = null;
     s.lastMoveX = null;
     s.lastMoveY = null;
+    s.hintsUsed = false;
+    s.hintCount = 0;
     s.undoStack = [];
     s.moveHistory = [{
       moveNumber: 0,
@@ -644,11 +724,12 @@ export class OfflineSessionManager {
     this._resetTurnTimer(s);
   }
 
-  _selectAiMove(s, playerIndex) {
+  _selectAiMove(s, playerIndex, stanceOverride = null) {
     const isSmart = s.aiDifficulty === 'smart';
+    const stance = stanceOverride || s.aiStance || 'neutral';
     const plugin = getGamePlugin(s.gameType);
     if (typeof plugin.engine.selectAiMove === 'function') {
-      const customMove = plugin.engine.selectAiMove(s, playerIndex, isSmart);
+      const customMove = plugin.engine.selectAiMove(s, playerIndex, isSmart, stance);
       if (customMove) return customMove;
     }
 
@@ -742,7 +823,7 @@ export class OfflineSessionManager {
   }
 
   _onSessionFinished(s) {
-    if (s.status !== 'Finished' || !s.winner) return;
+    if (s.status !== 'Finished' || !s.winner || s.hintsUsed) return;
     const playerName = s.winner;
     const puzzleDate = getUtcDateString();
     let entryKey = `${s.id}_g${s.gameNumber}`;
@@ -892,6 +973,10 @@ export class OfflineSessionManager {
       tileBagCount: viewState.tileBagCount ?? 0,
       bonusGrid: viewState.bonusGrid ?? null,
       variant: s.variant,
+      aiStance: s.aiStance || 'neutral',
+      hintsEnabled: s.hintsEnabled !== false,
+      hintsUsed: Boolean(s.hintsUsed),
+      hintCount: s.hintCount || 0,
       isOffline: true
     };
   }

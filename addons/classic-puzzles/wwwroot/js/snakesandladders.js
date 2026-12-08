@@ -171,6 +171,15 @@ export default {
     },
     getSmartAiMove() {
       return { x: 0, y: 0 };
+    },
+    getHint(s, playerIndex, stance) {
+      const pos = playerIndex === 0 ? (s.custom.p1Pos || 1) : (s.custom.p2Pos || 1);
+      const rem = Math.max(0, 100 - pos);
+      return {
+        x: 0, y: 0, hintType: 'info',
+        reason: `Roll the dice! Currently on square ${pos} (${rem} square${rem === 1 ? '' : 's'} to 100).`,
+        stance: stance || 'neutral'
+      };
     }
   },
   render(session, ctx) {

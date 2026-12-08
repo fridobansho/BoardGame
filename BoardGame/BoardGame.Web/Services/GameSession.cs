@@ -1,6 +1,8 @@
 namespace BoardGame.Web.Services;
 
+using BoardGame.Library.Enumerations;
 using BoardGame.Library.Implementations;
+using BoardGame.Library.Implementations.Search;
 using BoardGame.Library.Interfaces;
 using BoardGame.Web.Models;
 
@@ -14,6 +16,10 @@ public class GameSession
     public string GameType { get; }
     public string Mode { get; }
     public string AiDifficulty { get; }
+    public string AiStance { get; }
+    public bool HintsEnabled { get; }
+    public bool HintsUsed { get; private set; }
+    public int HintCount { get; private set; }
     public string Variant { get; }
 
     public IBoard Board { get; }
@@ -109,7 +115,11 @@ public class GameSession
         int P2GamePoints = 0,
         string Variant = "standard",
         Dictionary<string, string>? CustomState = null,
-        DateTime? UpdatedAt = null
+        DateTime? UpdatedAt = null,
+        string AiStance = "neutral",
+        bool HintsEnabled = true,
+        bool HintsUsed = false,
+        int HintCount = 0
     );
 
     public PersistedSession ExportPersistedState()
@@ -172,7 +182,11 @@ public class GameSession
                 p2GamePts,
                 Variant,
                 customState,
-                UpdatedAt
+                UpdatedAt,
+                AiStance,
+                HintsEnabled,
+                HintsUsed,
+                HintCount
             );
         }
     }
@@ -190,10 +204,14 @@ public class GameSession
             customWidth: state.Width,
             customHeight: state.Height,
             timerSeconds: state.TimerSeconds,
-            variant: state.Variant
+            variant: state.Variant,
+            aiStance: state.AiStance,
+            hintsEnabled: state.HintsEnabled
         );
 
         session.Id = state.Id;
+        session.HintsUsed = state.HintsUsed;
+        session.HintCount = state.HintCount;
         session.Player1Token = state.Player1Token;
         session.Player2Token = state.Player2Token;
         session.CurrentTurnIndex = state.CurrentTurnIndex;
@@ -252,12 +270,17 @@ public class GameSession
         int? customWidth = null,
         int? customHeight = null,
         int? timerSeconds = null,
-        string? variant = "standard"
+        string? variant = "standard",
+        string? aiStance = "neutral",
+        bool hintsEnabled = true
     )
     {
         GameType = (!string.IsNullOrWhiteSpace(gameType) ? gameType : "connect4").ToLowerInvariant();
         Mode = (!string.IsNullOrWhiteSpace(mode) ? mode : "pass-and-play").ToLowerInvariant();
         AiDifficulty = (!string.IsNullOrWhiteSpace(aiDifficulty) ? aiDifficulty : "smart").ToLowerInvariant();
+        var parsedStance = AlphaBetaSearcher.ParseStance(aiStance);
+        AiStance = AlphaBetaSearcher.FormatStance(parsedStance);
+        HintsEnabled = hintsEnabled;
         Variant = (!string.IsNullOrWhiteSpace(variant) ? variant.Trim().ToLowerInvariant() : "standard");
         RoomCode = customRoomCode ?? GenerateRoomCode();
         IsPublic = isPublic;
@@ -286,10 +309,10 @@ public class GameSession
             (Mode == "solo" ? "Solo" : "Player 2"))));
 
         IPlayer p1 = Mode == "ai-vs-ai"
-            ? GameFactory.CreateAiPlayer(GameType, AiDifficulty, $"{player1Name} (Bot 1)", GameLogic)
+            ? GameFactory.CreateAiPlayer(GameType, AiDifficulty, $"{player1Name} (Bot 1)", GameLogic, parsedStance)
             : new WebHumanPlayer(player1Name, Player1Token);
         IPlayer p2 = (Mode == "vs-ai" || Mode == "ai-vs-ai")
-            ? GameFactory.CreateAiPlayer(GameType, AiDifficulty, Mode == "ai-vs-ai" ? "AI Bot 2" : player2Name, GameLogic)
+            ? GameFactory.CreateAiPlayer(GameType, AiDifficulty, Mode == "ai-vs-ai" ? "AI Bot 2" : player2Name, GameLogic, parsedStance)
             : new WebHumanPlayer(player2Name, Player2Token);
 
         Players.Add(p1);
@@ -1038,6 +1061,8 @@ public class GameSession
         LastMoveY = null;
         Player1Predictions = 0;
         Player2Predictions = 0;
+        HintsUsed = false;
+        HintCount = 0;
         _history.Clear();
         MoveHistory.Clear();
         RecordInitialHistory();
@@ -1182,7 +1207,11 @@ public class GameSession
                 TileBagCount: tileBagCount,
                 BonusGrid: bonusGrid,
                 Variant: Variant,
-                ExtraState: extraState
+                ExtraState: extraState,
+                AiStance: AiStance,
+                HintsEnabled: HintsEnabled,
+                HintsUsed: HintsUsed,
+                HintCount: HintCount
             );
         }
     }
@@ -1209,8 +1238,66 @@ public class GameSession
                 CanJoin: canJoin,
                 CanSpectate: canSpectate,
                 CreatedAt: CreatedAt,
-                TimeAgo: timeAgo
+                TimeAgo: timeAgo,
+                HintsEnabled: HintsEnabled
             );
+        }
+    }
+
+    public (bool Success, string? Error, HintResponseDto? Hint) GetHint(string? playerToken, string? stanceOverride = null)
+    {
+        lock (_lock)
+        {
+            if (!HintsEnabled)
+            {
+                return (false, "Hints are disabled for this game.", null);
+            }
+            if (Status != "InProgress")
+            {
+                return (false, "Game is already over.", null);
+            }
+            if (Mode == "ai-vs-ai" || (Mode == "vs-ai" && CurrentTurnIndex == 1))
+            {
+                return (false, "Wait for your turn before requesting a hint.", null);
+            }
+            if (Mode == "room")
+            {
+                string expectedToken = CurrentTurnIndex == 0 ? Player1Token : Player2Token;
+                if (string.IsNullOrWhiteSpace(playerToken) || playerToken != expectedToken)
+                {
+                    return (false, "Not your turn!", null);
+                }
+            }
+
+            var effectiveStance = !string.IsNullOrWhiteSpace(stanceOverride)
+                ? AlphaBetaSearcher.ParseStance(stanceOverride)
+                : AlphaBetaSearcher.ParseStance(AiStance);
+            var currentPlayer = Players[CurrentTurnIndex];
+            var result = _plugin.GetHint(Board, GameLogic, currentPlayer, effectiveStance);
+            if (result == null)
+            {
+                return (false, "No hint available for the current board state.", null);
+            }
+
+            HintsUsed = true;
+            HintCount++;
+            UpdatedAt = DateTime.UtcNow;
+
+            var dto = new HintResponseDto(
+                X: result.X,
+                Y: result.Y,
+                ToX: result.ToX,
+                ToY: result.ToY,
+                Digit: result.Digit,
+                Placements: result.Placements?.Select(p => new TilePlacementDto(p.X, p.Y, p.Letter.ToString())).ToList(),
+                SuggestedText: result.SuggestedText,
+                IsPass: result.IsPass,
+                HintType: result.HintType,
+                Reason: result.Reason ?? "Suggested move.",
+                Stance: AlphaBetaSearcher.FormatStance(result.Stance)
+            );
+            NotifyChanged();
+            return (true, null, dto);
         }
     }
 

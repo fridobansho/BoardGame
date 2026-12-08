@@ -114,7 +114,9 @@ app.MapPost("/api/session/new", (CreateSessionRequest req, SessionManager sm) =>
         customWidth: req.CustomWidth,
         customHeight: req.CustomHeight,
         timerSeconds: req.TimerSeconds,
-        variant: req.Variant
+        variant: req.Variant,
+        aiStance: req.AiStance,
+        hintsEnabled: req.HintsEnabled ?? true
     );
     return Results.Ok(new
     {
@@ -212,6 +214,20 @@ app.MapPost("/api/session/{id}/undo", (string id, UndoRequest? req, SessionManag
     }
 
     return Results.Ok(new { success = true, session = session.ToDto(req?.PlayerToken) });
+});
+
+app.MapPost("/api/session/{id}/hint", (string id, HintRequest? req, SessionManager sm) =>
+{
+    var session = sm.GetSession(id);
+    if (session == null) return Results.NotFound(new { error = "Session not found" });
+
+    var (success, error, hint) = session.GetHint(req?.PlayerToken, req?.Stance);
+    if (!success)
+    {
+        return Results.BadRequest(new { error, session = session.ToDto(req?.PlayerToken) });
+    }
+
+    return Results.Ok(new { success = true, hint, session = session.ToDto(req?.PlayerToken) });
 });
 
 app.MapPost("/api/session/{id}/reaction", (string id, ReactionRequest req, SessionManager sm) =>

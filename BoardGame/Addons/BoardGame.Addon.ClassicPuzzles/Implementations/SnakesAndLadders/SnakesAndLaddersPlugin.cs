@@ -1,6 +1,7 @@
 namespace BoardGame.Library.Implementations.SnakesAndLadders
 {
     using System.Collections.Generic;
+    using Enumerations;
     using Interfaces;
 
     /// <summary>Plugin definition for Snakes &amp; Ladders.</summary>
@@ -62,5 +63,22 @@ namespace BoardGame.Library.Implementations.SnakesAndLadders
         }
 
         public override string GetInvalidMoveMessage(string variant) => "Game is already over or move is out of bounds.";
+
+        public override GameHintResult GetHint(IBoard board, IGameLogic gameLogic, IPlayer player, AiStance stance = AiStance.Neutral)
+        {
+            int pos = 1;
+            if (gameLogic is SnakesAndLaddersLogic snl)
+            {
+                bool isP1 = snl.PlayerPieces.Count > 0 && player != null && snl.PlayerPieces.TryGetValue(player, out var piece) && piece.Value == "P1";
+                pos = isP1 ? snl.P1Pos : snl.P2Pos;
+            }
+            int remaining = System.Math.Max(0, SnakesAndLaddersLogic.WinningSquare - pos);
+            return new GameHintResult(
+                X: 0,
+                Y: 0,
+                HintType: "info",
+                Reason: $"Roll the dice! You are on square {pos} ({remaining} square{(remaining == 1 ? "" : "s")} from 100).",
+                Stance: stance);
+        }
     }
 }

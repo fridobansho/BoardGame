@@ -1,11 +1,13 @@
 namespace BoardGame.Addon.CardGames.Implementations.Memory
 {
     using System;
+    using BoardGame.Library.Enumerations;
     using BoardGame.Library.Implementations;
     using BoardGame.Library.Interfaces;
 
-    public sealed class SmartMemoryPlayer : IPlayer
+    public sealed class SmartMemoryPlayer : IStanceAwarePlayer
     {
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         private readonly MemoryLogic _logic;
         private readonly Random _rng = new();
 

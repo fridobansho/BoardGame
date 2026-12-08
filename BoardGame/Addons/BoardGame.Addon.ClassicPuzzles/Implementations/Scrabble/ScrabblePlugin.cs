@@ -2,6 +2,8 @@ namespace BoardGame.Library.Implementations.Scrabble
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
+    using Enumerations;
     using Interfaces;
 
     /// <summary>Plugin definition for Scrabble.</summary>
@@ -103,5 +105,29 @@ namespace BoardGame.Library.Implementations.Scrabble
             IGameLogic gameLogic,
             IPlayer aiPlayer,
             Func<IPlayer, IMove, bool> isMoveValid) => WordMove.Pass;
+
+        public override GameHintResult GetHint(IBoard board, IGameLogic gameLogic, IPlayer player, AiStance stance = AiStance.Neutral)
+        {
+            if (board == null || gameLogic is not ScrabbleLogic scrabble) return null;
+            var candidates = ScrabbleMoveGenerator.GenerateScoredCandidateMoves(board, scrabble, player, maxCandidates: 150);
+            if (candidates.Count == 0)
+            {
+                return new GameHintResult(IsPass: true, HintType: "best", Reason: "No valid words available — pass your turn.", Stance: stance);
+            }
+
+            var best = candidates[0];
+            var placements = best.Move.Placements
+                .Select(p => new GameTilePlacement(p.X, p.Y, p.Letter))
+                .ToList();
+            string word = new string(best.Move.Placements.OrderBy(p => p.X).ThenBy(p => p.Y).Select(p => p.Letter).ToArray());
+            return new GameHintResult(
+                X: placements[0].X,
+                Y: placements[0].Y,
+                Placements: placements,
+                SuggestedText: word,
+                HintType: stance == AiStance.CounterDraw ? "counter" : "best",
+                Reason: $"Play '{word}' for ~{best.Score} pts.",
+                Stance: stance);
+        }
     }
 }

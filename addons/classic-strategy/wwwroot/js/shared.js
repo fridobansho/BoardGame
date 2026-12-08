@@ -95,3 +95,79 @@ export function hasTargetInARow(grid, startX, startY, dx, dy, value, target, exa
   }
   return true;
 }
+
+export function normalizeAiStance(stance) {
+  const s = (stance ? String(stance) : 'neutral').trim().toLowerCase();
+  if (s === 'aggressive' || s === 'offense' || s === 'attack') return 'aggressive';
+  if (s === 'passive' || s === 'defensive' || s === 'defense') return 'passive';
+  if (s === 'counter' || s === 'counterdraw' || s === 'counter-draw' || s === 'draw' || s === 'stalemate') return 'counter';
+  return 'neutral';
+}
+
+export function getDrawScore(stance) {
+  const s = normalizeAiStance(stance);
+  if (s === 'counter') return 250;
+  if (s === 'passive') return 50;
+  if (s === 'aggressive') return -150;
+  return 0;
+}
+
+export function combineStanceHeuristic(myAdvantage, oppThreat, stance) {
+  const s = normalizeAiStance(stance);
+  if (s === 'aggressive') return Math.floor((myAdvantage * 3) / 2) - oppThreat;
+  if (s === 'passive') return myAdvantage - Math.floor((oppThreat * 3) / 2);
+  if (s === 'counter') return Math.floor(myAdvantage / 2) - oppThreat * 2;
+  return myAdvantage - oppThreat;
+}
+
+export function alphaBetaSearch({
+  state,
+  maxDepth,
+  stance = 'neutral',
+  getMoves,
+  applyMove,
+  undoMove,
+  evaluateTerminal,
+  evaluateHeuristic
+}) {
+  const moves = getMoves(state, 1);
+  if (!moves || moves.length === 0) return { bestMove: null, score: 0 };
+
+  let bestMove = moves[0];
+  let bestScore = -Infinity;
+  let alpha = -Infinity;
+  const beta = Infinity;
+
+  function negamax(depth, ply, a, b, side) {
+    const term = evaluateTerminal(state, ply);
+    if (term !== null && term !== undefined) return side * term;
+    if (depth <= 0) return side * evaluateHeuristic(state, ply);
+
+    const mvs = getMoves(state, side);
+    if (!mvs || mvs.length === 0) return side * evaluateHeuristic(state, ply);
+
+    let best = -Infinity;
+    for (const mv of mvs) {
+      const undo = applyMove(state, mv, side);
+      const val = -negamax(depth - 1, ply + 1, -b, -a, -side);
+      undoMove(state, mv, undo);
+      if (val > best) best = val;
+      if (val > a) a = val;
+      if (a >= b) break;
+    }
+    return best;
+  }
+
+  for (const mv of moves) {
+    const undo = applyMove(state, mv, 1);
+    const score = -negamax(maxDepth - 1, 1, -beta, -alpha, -1);
+    undoMove(state, mv, undo);
+    if (score > bestScore) {
+      bestScore = score;
+      bestMove = mv;
+    }
+    if (score > alpha) alpha = score;
+  }
+
+  return { bestMove, score: bestScore };
+}

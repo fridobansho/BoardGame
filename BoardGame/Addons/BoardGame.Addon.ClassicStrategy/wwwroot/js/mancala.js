@@ -1,4 +1,4 @@
-import { checkBounds } from './shared.js';
+import { checkBounds, alphaBetaSearch, getDrawScore, combineStanceHeuristic } from './shared.js';
 
 function mancalaGetPitCount(grid, x, y) {
   if (!checkBounds(grid, x, y)) return 0;
@@ -6,34 +6,90 @@ function mancalaGetPitCount(grid, x, y) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-function mancalaGetSmartAiMove(s, playerIndex) {
-  const y = playerIndex === 0 ? 1 : 0;
-  const isMisere = s.variant === 'misere';
-  let bestScore = -Infinity;
-  let bestMove = { x: 0, y };
-
-  for (let x = 0; x < 6; x++) {
-    const stones = mancalaGetPitCount(s.grid, x, y);
-    if (stones <= 0) continue;
-    let h = 0;
-    const distToStore = playerIndex === 0 ? (6 - x) : (x + 1);
-    if (stones === distToStore || (stones > distToStore && (stones - distToStore) % 13 === 0)) {
-      h += 500;
-    }
-    if (stones >= distToStore) h += 40;
-
-    const targetX = playerIndex === 0 ? (x + stones) : (x - stones);
-    if (targetX >= 0 && targetX < 6 && mancalaGetPitCount(s.grid, targetX, y) === 0) {
-      const opp = mancalaGetPitCount(s.grid, targetX, 1 - y);
-      if (opp > 0) h += 100 + opp * 25;
-    }
-    const score = (isMisere ? -h : h) + Math.floor(Math.random() * 3);
-    if (score > bestScore) {
-      bestScore = score;
-      bestMove = { x, y };
+function mancalaSimulateArr(s, pitX, playerIdx) {
+  const idx = playerIdx === 0 ? pitX : (7 + (5 - pitX));
+  let stones = s[idx];
+  s[idx] = 0;
+  const ownStore = playerIdx === 0 ? 6 : 13;
+  const oppStore = playerIdx === 0 ? 13 : 6;
+  let cur = idx;
+  while (stones > 0) {
+    cur = (cur + 1) % 14;
+    if (cur === oppStore) continue;
+    s[cur]++;
+    stones--;
+  }
+  if (cur === ownStore) return true;
+  if (s[cur] === 1) {
+    const isOwn = (playerIdx === 0 && cur >= 0 && cur < 6) || (playerIdx === 1 && cur >= 7 && cur < 13);
+    if (isOwn) {
+      const oppIdx = 12 - cur;
+      if (s[oppIdx] > 0) {
+        s[ownStore] += s[oppIdx] + 1;
+        s[oppIdx] = 0;
+        s[cur] = 0;
+      }
     }
   }
-  return bestMove;
+  return false;
+}
+
+function mancalaGetSmartAiMove(s, playerIndex, stance = 'neutral') {
+  const y = playerIndex === 0 ? 1 : 0;
+  const isMisere = s.variant === 'misere';
+  const state = new Array(14).fill(0);
+  for (let x = 0; x < 6; x++) {
+    state[x] = mancalaGetPitCount(s.grid, x, 1);
+    state[7 + (5 - x)] = mancalaGetPitCount(s.grid, x, 0);
+  }
+  state[6] = Number(s.p1GamePoints || 0);
+  state[13] = Number(s.p2GamePoints || 0);
+
+  const mySide = playerIndex === 0 ? 1 : -1;
+  function search(arr, depth, side, alpha, beta) {
+    let p1Sum = 0, p2Sum = 0;
+    for (let i = 0; i < 6; i++) { p1Sum += arr[i]; p2Sum += arr[7 + i]; }
+    if (p1Sum === 0 || p2Sum === 0) {
+      const p1Tot = arr[6] + p1Sum, p2Tot = arr[13] + p2Sum;
+      let diff = mySide === 1 ? (p1Tot - p2Tot) : (p2Tot - p1Tot);
+      if (isMisere) diff = -diff;
+      if (diff > 0) return side * (100000 + diff);
+      if (diff < 0) return side * (-100000 + diff);
+      return side * getDrawScore(stance);
+    }
+    if (depth <= 0) {
+      let myStore = mySide === 1 ? arr[6] : arr[13];
+      let oppStore = mySide === 1 ? arr[13] : arr[6];
+      if (isMisere) [myStore, oppStore] = [oppStore, myStore];
+      const evalVal = stance === 'counter' ? -Math.abs(myStore - oppStore) * 20 : combineStanceHeuristic(myStore * 15, oppStore * 15, stance);
+      return side * evalVal;
+    }
+    const actualPIdx = (side === 1 ? mySide : -mySide) === 1 ? 0 : 1;
+    let best = -Infinity;
+    for (let x = 0; x < 6; x++) {
+      const idx = actualPIdx === 0 ? x : (7 + (5 - x));
+      if (arr[idx] <= 0) continue;
+      const next = [...arr];
+      const extra = mancalaSimulateArr(next, x, actualPIdx);
+      const val = extra ? search(next, depth - 1, side, alpha, beta) : -search(next, depth - 1, -side, -beta, -alpha);
+      if (val > best) best = val;
+      if (val > alpha) alpha = val;
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+
+  let bestPitX = 0, bestScore = -Infinity;
+  for (let x = 0; x < 6; x++) {
+    const idx = playerIndex === 0 ? x : (7 + (5 - x));
+    if (state[idx] <= 0) continue;
+    const next = [...state];
+    const extra = mancalaSimulateArr(next, x, playerIndex);
+    let sc = search(next, 4, extra ? 1 : -1, -Infinity, Infinity);
+    if (extra && !isMisere) sc += 80;
+    if (sc > bestScore) { bestScore = sc; bestPitX = x; }
+  }
+  return { x: bestPitX, y };
 }
 
 export default {
@@ -151,8 +207,8 @@ export default {
     shouldKeepTurn(s) {
       return { keepTurn: Boolean(s.custom.extraTurn) };
     },
-    selectAiMove(s, playerIndex, isSmart) {
-      return isSmart ? { type: 'loc', ...mancalaGetSmartAiMove(s, playerIndex) } : null;
+    selectAiMove(s, playerIndex, isSmart, stance = 'neutral') {
+      return isSmart ? { type: 'loc', ...mancalaGetSmartAiMove(s, playerIndex, stance) } : null;
     }
   },
   render(session, ctx) {
@@ -180,7 +236,8 @@ export default {
         const count = Number((session.grid[y] && session.grid[y][x]) || 0);
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'mancala-pit';
+        const isHint = ctx.activeHint && ctx.activeHint.x === x && ctx.activeHint.y === y;
+        btn.className = 'mancala-pit' + (isHint ? ' hint-cell' : '');
         btn.textContent = String(count);
         const isOwnRow = (session.currentTurnIndex === 0 && y === 1) || (session.currentTurnIndex === 1 && y === 0);
         btn.disabled = !canPlay || !isOwnRow || count <= 0;

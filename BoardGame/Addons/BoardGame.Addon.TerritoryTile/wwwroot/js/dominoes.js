@@ -127,7 +127,7 @@ export default {
       }
       return [];
     },
-    selectAiMove(s, playerIndex) {
+    selectAiMove(s, playerIndex, isSmart = true) {
       const st = s.customState;
       const hand = st.hands[playerIndex];
       const legal = [];
@@ -139,7 +139,13 @@ export default {
         }
       });
       if (legal.length === 0) return { type: 'loc', x: -1, y: 0 };
-      return { type: 'loc', ...legal[randInt(legal.length)] };
+      if (!isSmart) return { type: 'loc', ...legal[randInt(legal.length)] };
+      let best = legal[0], bestPips = -1;
+      for (const mv of legal) {
+        const [a, b] = hand[mv.x].split('-').map(Number);
+        if (a + b > bestPips) { bestPips = a + b; best = mv; }
+      }
+      return { type: 'loc', ...best };
     }
   },
   render(session, ctx) {

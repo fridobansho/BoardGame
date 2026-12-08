@@ -1,4 +1,4 @@
-import { LINE_4_DIRS, cloneGrid, hasTargetInARow } from './shared.js';
+import { LINE_4_DIRS, cloneGrid, hasTargetInARow, alphaBetaSearch, getDrawScore, combineStanceHeuristic } from './shared.js';
 
 function c4ApplyGravity(grid, col, symbol) {
   for (let y = grid.length - 1; y >= 0; y--) {
@@ -24,9 +24,10 @@ function c4HasWon(grid, symbol, targetLength) {
   return false;
 }
 
-function c4GetSmartAiMove(s, playerIndex) {
+function c4GetSmartAiMove(s, playerIndex, stance = 'neutral') {
   const grid = cloneGrid(s.grid);
   const width = s.width;
+  const height = s.height;
   const mySym = playerIndex === 0 ? 'R' : 'Y';
   const oppSym = playerIndex === 0 ? 'Y' : 'R';
   const target = s.variant === 'connect5' ? 5 : 4;
@@ -96,24 +97,51 @@ function c4GetSmartAiMove(s, playerIndex) {
       if (oppWins) return { x: col, y: 0 };
     }
   }
-  for (const col of colPref) {
-    if (!validCols.includes(col)) continue;
-    const row = c4ApplyGravity(grid, col, mySym);
-    if (row >= 0) {
-      let givesOppWin = false;
-      if (grid[0][col] === ' ') {
-        const oppRow = c4ApplyGravity(grid, col, oppSym);
-        if (oppRow >= 0) {
-          givesOppWin = c4HasWon(grid, oppSym, target);
-          grid[oppRow][col] = ' ';
+  function evaluateBoard(g) {
+    let myAdv = 0;
+    let oppThreat = 0;
+    for (let y = 0; y < height; y++) {
+      if (g[y][center] === mySym) myAdv += 4;
+      else if (g[y][center] === oppSym) oppThreat += 4;
+    }
+    for (let x = 0; x < width; x++) {
+      for (let y = 0; y < height; y++) {
+        for (const [dx, dy] of LINE_4_DIRS) {
+          const endX = x + (target - 1) * dx;
+          const endY = y + (target - 1) * dy;
+          if (endX < 0 || endX >= width || endY < 0 || endY >= height) continue;
+          let myCnt = 0, oppCnt = 0;
+          for (let k = 0; k < target; k++) {
+            const v = g[y + k * dy][x + k * dx];
+            if (v === mySym) myCnt++;
+            else if (v === oppSym) oppCnt++;
+          }
+          if (oppCnt === 0 && myCnt > 0) myAdv += myCnt === target - 1 ? 50 : myCnt === target - 2 ? 10 : 2;
+          else if (myCnt === 0 && oppCnt > 0) oppThreat += oppCnt === target - 1 ? 55 : oppCnt === target - 2 ? 11 : 2;
         }
       }
-      grid[row][col] = ' ';
-      if (!givesOppWin) return { x: col, y: 0 };
     }
+    return combineStanceHeuristic(myAdv, oppThreat, stance);
   }
 
-  return { x: validCols[0], y: 0 };
+  const depth = width * height <= 42 ? 5 : 4;
+  const { bestMove } = alphaBetaSearch({
+    state: grid,
+    maxDepth: depth,
+    stance,
+    getMoves: (g) => colPref.filter(c => g[0][c] === ' '),
+    applyMove: (g, col, side) => c4ApplyGravity(g, col, side === 1 ? mySym : oppSym),
+    undoMove: (g, col, row) => { if (row >= 0) g[row][col] = ' '; },
+    evaluateTerminal: (g, ply) => {
+      if (c4HasWon(g, mySym, target)) return 100000 - ply;
+      if (c4HasWon(g, oppSym, target)) return -(100000 - ply);
+      for (let x = 0; x < width; x++) if (g[0][x] === ' ') return null;
+      return getDrawScore(stance);
+    },
+    evaluateHeuristic: (g) => evaluateBoard(g)
+  });
+
+  return { x: bestMove !== null ? bestMove : validCols[0], y: 0 };
 }
 
 export default {
@@ -173,8 +201,8 @@ export default {
       for (let x = 0; x < s.width; x++) if (s.grid[0][x] === ' ') { full = false; break; }
       return full ? [0, 1] : [];
     },
-    selectAiMove(s, playerIndex, isSmart) {
-      return isSmart ? { type: 'loc', ...c4GetSmartAiMove(s, playerIndex) } : null;
+    selectAiMove(s, playerIndex, isSmart, stance = 'neutral') {
+      return isSmart ? { type: 'loc', ...c4GetSmartAiMove(s, playerIndex, stance) } : null;
     }
   },
   render(session, ctx) {
@@ -214,6 +242,8 @@ export default {
 
         const isLastMove = (session.lastMoveX !== null && session.lastMoveY !== null &&
                             x === session.lastMoveX && y === session.lastMoveY);
+        const isHint = ctx.activeHint && ctx.activeHint.x === x && ctx.activeHint.y === y;
+        if (isHint) slot.classList.add('hint-cell');
 
         const piece = (session.grid && session.grid[y] && session.grid[y][x]) || ' ';
         if (piece === 'R') {

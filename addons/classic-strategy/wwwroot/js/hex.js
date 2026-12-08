@@ -1,4 +1,4 @@
-import { HEX_NEIGHBORS, checkBounds, cloneGrid } from './shared.js';
+import { HEX_NEIGHBORS, checkBounds, cloneGrid, alphaBetaSearch, combineStanceHeuristic } from './shared.js';
 
 function hexHasConnectedPath(grid, symbol, topToBottom) {
   const height = grid.length;
@@ -41,61 +41,105 @@ function hexHasConnectedPath(grid, symbol, topToBottom) {
   return false;
 }
 
-function hexGetSmartAiMove(s, playerIndex) {
-  const grid = cloneGrid(s.grid);
+function hexShortestDist(grid, sym, topToBottom) {
+  const h = grid.length, w = grid[0].length;
+  const dist = Array.from({ length: h }, () => new Array(w).fill(999));
+  const q = [];
+  if (topToBottom) {
+    for (let x = 0; x < w; x++) {
+      const v = grid[0][x];
+      const c = v === sym ? 0 : (v === ' ' ? 1 : 999);
+      if (c < 999) {
+        dist[0][x] = c;
+        if (c === 0) q.unshift([x, 0]); else q.push([x, 0]);
+      }
+    }
+  } else {
+    for (let y = 0; y < h; y++) {
+      const v = grid[y][0];
+      const c = v === sym ? 0 : (v === ' ' ? 1 : 999);
+      if (c < 999) {
+        dist[y][0] = c;
+        if (c === 0) q.unshift([0, y]); else q.push([0, y]);
+      }
+    }
+  }
+  while (q.length > 0) {
+    const [cx, cy] = q.shift();
+    const d = dist[cy][cx];
+    for (const [dx, dy] of HEX_NEIGHBORS) {
+      const nx = cx + dx, ny = cy + dy;
+      if (!checkBounds(grid, nx, ny)) continue;
+      const v = grid[ny][nx];
+      if (v !== sym && v !== ' ') continue;
+      const nd = d + (v === sym ? 0 : 1);
+      if (nd < dist[ny][nx]) {
+        dist[ny][nx] = nd;
+        if (v === sym) q.unshift([nx, ny]); else q.push([nx, ny]);
+      }
+    }
+  }
+  let best = 999;
+  if (topToBottom) {
+    for (let x = 0; x < w; x++) if (dist[h - 1][x] < best) best = dist[h - 1][x];
+  } else {
+    for (let y = 0; y < h; y++) if (dist[y][w - 1] < best) best = dist[y][w - 1];
+  }
+  return best;
+}
+
+function hexGetSmartAiMove(s, playerIndex, stance = 'neutral') {
   const mySym = playerIndex === 0 ? 'B' : 'W';
-  const oppSym = playerIndex === 0 ? 'W' : 'B';
-  const isTopToBottom = mySym === 'B';
+  const oppSym = mySym === 'B' ? 'W' : 'B';
+  const topToBottom = mySym === 'B';
   const isMisere = s.variant === 'misere';
   const centerX = Math.floor(s.width / 2);
   const centerY = Math.floor(s.height / 2);
 
-  let bestMove = null;
-  let bestScore = -Infinity;
-
+  const candidates = [];
   for (let x = 0; x < s.width; x++) {
     for (let y = 0; y < s.height; y++) {
-      if (grid[y][x] !== ' ') continue;
-      let ownNeighbors = 0;
-      let oppNeighbors = 0;
-      let bridges = false;
-
+      if (s.grid[y][x] !== ' ') continue;
+      let ownN = 0, oppN = 0, bridge = false;
       for (const [dx, dy] of HEX_NEIGHBORS) {
-        const nx = x + dx;
-        const ny = y + dy;
-        if (checkBounds(grid, nx, ny)) {
-          const val = grid[ny][nx];
-          if (val === mySym) {
-            ownNeighbors++;
-            if ((isTopToBottom && ny !== y) || (!isTopToBottom && nx !== x)) bridges = true;
-          } else if (val === oppSym) {
-            oppNeighbors++;
-          }
-        }
+        const nx = x + dx, ny = y + dy;
+        if (!checkBounds(s.grid, nx, ny)) continue;
+        const val = s.grid[ny][nx];
+        if (val === mySym) { ownN++; if ((topToBottom && ny !== y) || (!topToBottom && nx !== x)) bridge = true; }
+        else if (val === oppSym) oppN++;
       }
-
-      let neighborScore = ownNeighbors * 15 + oppNeighbors * 6 + (bridges ? 12 : 0);
-      if (isTopToBottom && (y === 0 || y === s.height - 1)) neighborScore += 8;
-      if (!isTopToBottom && (x === 0 || x === s.width - 1)) neighborScore += 8;
-      const distFromCenter = Math.abs(x - centerX) + Math.abs(y - centerY);
-
-      let score;
-      if (isMisere) {
-        grid[y][x] = mySym;
-        const completesPath = hexHasConnectedPath(grid, mySym, isTopToBottom);
-        grid[y][x] = ' ';
-        score = completesPath ? -1000000 : (-neighborScore - distFromCenter);
-      } else {
-        score = neighborScore - distFromCenter;
-      }
-
-      if (score > bestScore || (score === bestScore && Math.random() < 0.5)) {
-        bestScore = score;
-        bestMove = { x, y };
-      }
+      let score = ownN * 15 + oppN * 6 + (bridge ? 12 : 0);
+      if (topToBottom && (y === 0 || y === s.height - 1)) score += 8;
+      if (!topToBottom && (x === 0 || x === s.width - 1)) score += 8;
+      score -= Math.abs(x - centerX) + Math.abs(y - centerY);
+      candidates.push({ x, y, score });
     }
   }
-  return bestMove || { x: 0, y: 0 };
+  if (candidates.length === 0) return { x: 0, y: 0 };
+  candidates.sort((a, b) => b.score - a.score);
+  const topMoves = candidates.slice(0, 14).map(c => ({ x: c.x, y: c.y }));
+  const sim = cloneGrid(s.grid);
+
+  const { bestMove } = alphaBetaSearch({
+    state: sim,
+    maxDepth: 2,
+    stance,
+    getMoves: (g) => topMoves.filter(m => g[m.y][m.x] === ' '),
+    applyMove: (g, m, side) => { g[m.y][m.x] = side === 1 ? mySym : oppSym; },
+    undoMove: (g, m) => { g[m.y][m.x] = ' '; },
+    evaluateTerminal: (g, ply) => {
+      if (hexHasConnectedPath(g, mySym, topToBottom)) return isMisere ? -(100000 - ply) : (100000 - ply);
+      if (hexHasConnectedPath(g, oppSym, !topToBottom)) return isMisere ? (100000 - ply) : -(100000 - ply);
+      return null;
+    },
+    evaluateHeuristic: (g) => {
+      const myD = hexShortestDist(g, mySym, topToBottom);
+      const oppD = hexShortestDist(g, oppSym, !topToBottom);
+      const evalVal = combineStanceHeuristic((s.width + 2 - myD) * 20, (s.width + 2 - oppD) * 20, stance);
+      return isMisere ? -evalVal : evalVal;
+    }
+  });
+  return bestMove || topMoves[0];
 }
 
 function findHexConnectedPath(grid, width, height, symbols, topToBottom) {
@@ -198,8 +242,8 @@ export default {
       if (hexHasConnectedPath(s.grid, 'W', false)) return isMisere ? [0] : [1];
       return [];
     },
-    selectAiMove(s, playerIndex, isSmart) {
-      return isSmart ? { type: 'loc', ...hexGetSmartAiMove(s, playerIndex) } : null;
+    selectAiMove(s, playerIndex, isSmart, stance = 'neutral') {
+      return isSmart ? { type: 'loc', ...hexGetSmartAiMove(s, playerIndex, stance) } : null;
     }
   },
   render(session, ctx) {
@@ -365,6 +409,7 @@ export default {
         if (isPlayable) cellClasses.push('playable');
         if (!isEmpty) cellClasses.push('occupied');
         if (isLastMove) cellClasses.push('last-move');
+        if (ctx.activeHint && ctx.activeHint.x === x && ctx.activeHint.y === y) cellClasses.push('hint-cell');
 
         const cellG = svgEl('g', {
           class: cellClasses.join(' '),

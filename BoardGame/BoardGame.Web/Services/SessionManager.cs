@@ -46,7 +46,9 @@ public class SessionManager : IDisposable
         int? customWidth = null,
         int? customHeight = null,
         int? timerSeconds = null,
-        string? variant = "standard"
+        string? variant = "standard",
+        string? aiStance = "neutral",
+        bool hintsEnabled = true
     )
     {
         var session = new GameSession(
@@ -59,7 +61,9 @@ public class SessionManager : IDisposable
             customWidth: customWidth,
             customHeight: customHeight,
             timerSeconds: timerSeconds,
-            variant: variant
+            variant: variant,
+            aiStance: aiStance,
+            hintsEnabled: hintsEnabled
         );
         _sessions[session.Id] = session;
         _roomCodeToSessionId[session.RoomCode] = session.Id;
@@ -174,7 +178,7 @@ public class SessionManager : IDisposable
                 cmd.Parameters.AddWithValue("$updatedAt", DateTime.UtcNow.ToString("O"));
                 cmd.ExecuteNonQuery();
 
-                if (session.Status == "Finished" && !string.IsNullOrWhiteSpace(session.Winner))
+                if (session.Status == "Finished" && !string.IsNullOrWhiteSpace(session.Winner) && !session.HintsUsed)
                 {
                     RecordLeaderboardEntryInternal(conn, session);
                 }

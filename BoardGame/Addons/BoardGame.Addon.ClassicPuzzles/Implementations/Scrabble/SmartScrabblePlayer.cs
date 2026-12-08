@@ -2,10 +2,12 @@ namespace BoardGame.Library.Implementations.Scrabble
 {
     using System;
     using System.Collections.Generic;
+    using Enumerations;
     using Interfaces;
 
-    public class SmartScrabblePlayer : IPlayer
+    public class SmartScrabblePlayer : IStanceAwarePlayer
     {
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         private readonly Random _random = new Random();
         private ScrabbleLogic _logic;
 
@@ -40,9 +42,26 @@ namespace BoardGame.Library.Implementations.Scrabble
 
             foreach (var (move, score) in candidates)
             {
-                if (score > bestScore || (score == bestScore && _random.Next(2) == 0))
+                int adjusted = score;
+                if (Stance == AiStance.Passive || Stance == AiStance.CounterDraw)
                 {
-                    bestScore = score;
+                    // Penalize leaving tiles directly adjacent to open Triple/Double Word squares
+                    foreach (var p in move.Placements)
+                    {
+                        if ((p.X == 1 || p.X == 6 || p.X == 8 || p.X == 13) && (p.Y == 0 || p.Y == 7 || p.Y == 14))
+                        {
+                            adjusted -= 6;
+                        }
+                    }
+                }
+                else if (Stance == AiStance.Aggressive)
+                {
+                    adjusted += move.Placements.Count * 2;
+                }
+
+                if (adjusted > bestScore || (adjusted == bestScore && _random.Next(2) == 0))
+                {
+                    bestScore = adjusted;
                     bestMove = move;
                 }
             }

@@ -149,6 +149,32 @@ export default {
     getWinners(s) {
       const st = s.customState;
       return st.foundations.every(f => f.length === 13) ? [0] : [];
+    },
+    getHint(s, _playerIndex, stance) {
+      const st = s.customState;
+      const valid = (fx, fy, tx, ty) => this.validateSpecialMove(s, 0, { x: fx, y: fy, toX: tx, toY: ty }, 'Hint').valid;
+      for (let f = 0; f < 4; f++) {
+        if (valid(1, 0, 2, f)) return { x: 1, y: 0, toX: 2, toY: f, hintType: 'solve', reason: 'Move Waste card to Foundation.', stance: stance || 'neutral' };
+        for (let col = 0; col < 7; col++) {
+          const pile = st.tableau[col];
+          if (pile.length > 0 && valid(3 + col, pile.length - 1, 2, f)) {
+            return { x: 3 + col, y: pile.length - 1, toX: 2, toY: f, hintType: 'solve', reason: `Move top card of column ${col + 1} to Foundation.`, stance: stance || 'neutral' };
+          }
+        }
+      }
+      for (let col = 0; col < 7; col++) {
+        const pile = st.tableau[col];
+        for (let y = 0; y < pile.length; y++) {
+          for (let d = 0; d < 7; d++) {
+            if (d === col || (y === 0 && st.tableau[d].length === 0)) continue;
+            if (valid(3 + col, y, 3 + d, 0)) return { x: 3 + col, y, toX: 3 + d, toY: 0, hintType: 'solve', reason: `Move card(s) from column ${col + 1} to column ${d + 1}.`, stance: stance || 'neutral' };
+          }
+        }
+      }
+      for (let d = 0; d < 7; d++) {
+        if (valid(1, 0, 3 + d, 0)) return { x: 1, y: 0, toX: 3 + d, toY: 0, hintType: 'solve', reason: `Play Waste card onto column ${d + 1}.`, stance: stance || 'neutral' };
+      }
+      return { x: 0, y: 0, hintType: 'solve', reason: 'Draw from the Stock pile.', stance: stance || 'neutral' };
     }
   },
   render(session, ctx) {

@@ -1,4 +1,4 @@
-import { ALL_8_DIRS, checkBounds } from './shared.js';
+import { ALL_8_DIRS, checkBounds, cloneGrid, alphaBetaSearch, getDrawScore, combineStanceHeuristic } from './shared.js';
 
 const OTHELLO_WEIGHTS = [
   [100, -25, 10,  5,  5, 10, -25, 100],
@@ -45,27 +45,84 @@ function othelloHasValidMoves(grid, mySym) {
   return false;
 }
 
-function othelloGetSmartAiMove(s, playerIndex) {
-  const mySym = playerIndex === 0 ? 'B' : 'W';
-  const fewerDiscsWins = s.variant === 'reversed';
-  let bestMove = null;
-  let bestScore = -Infinity;
-
-  for (let x = 0; x < s.width; x++) {
-    for (let y = 0; y < s.height; y++) {
-      if (s.grid[y][x] !== ' ') continue;
-      const flips = othelloGetFlips(s.grid, x, y, mySym);
-      if (flips.length === 0) continue;
-      const posWeight = (s.width === 8 && s.height === 8) ? OTHELLO_WEIGHTS[y][x] : 0;
-      let score = posWeight * 10 + flips.length;
-      if (fewerDiscsWins) score = -score;
-      if (score > bestScore || (score === bestScore && Math.random() < 0.5)) {
-        bestScore = score;
-        bestMove = { x, y };
+function othelloGetLegalMoves(grid, sym) {
+  const moves = [];
+  for (let x = 0; x < grid[0].length; x++) {
+    for (let y = 0; y < grid.length; y++) {
+      if (grid[y][x] === ' ' && othelloGetFlips(grid, x, y, sym).length > 0) {
+        moves.push({ x, y });
       }
     }
   }
-  return bestMove;
+  return moves;
+}
+
+function othelloGetSmartAiMove(s, playerIndex, stance = 'neutral') {
+  const mySym = playerIndex === 0 ? 'B' : 'W';
+  const oppSym = mySym === 'B' ? 'W' : 'B';
+  const fewerDiscsWins = s.variant === 'reversed';
+  const legal = othelloGetLegalMoves(s.grid, mySym);
+  if (legal.length === 0) return null;
+
+  let empties = 0;
+  for (let y = 0; y < s.height; y++)
+    for (let x = 0; x < s.width; x++)
+      if (s.grid[y][x] === ' ') empties++;
+
+  const depth = empties <= 8 ? empties : 4;
+  const sim = cloneGrid(s.grid);
+
+  const { bestMove } = alphaBetaSearch({
+    state: sim,
+    maxDepth: depth,
+    stance,
+    getMoves: (g, side) => othelloGetLegalMoves(g, side === 1 ? mySym : oppSym),
+    applyMove: (g, mv, side) => {
+      const sym = side === 1 ? mySym : oppSym;
+      const flips = othelloGetFlips(g, mv.x, mv.y, sym);
+      g[mv.y][mv.x] = sym;
+      for (const [fx, fy] of flips) g[fy][fx] = sym;
+      return flips;
+    },
+    undoMove: (g, mv, flips) => {
+      g[mv.y][mv.x] = ' ';
+      if (flips.length > 0) {
+        const orig = g[flips[0][1]][flips[0][0]] === 'B' ? 'W' : 'B';
+        for (const [fx, fy] of flips) g[fy][fx] = orig;
+      }
+    },
+    evaluateTerminal: (g, ply) => {
+      if (othelloGetLegalMoves(g, mySym).length > 0 || othelloGetLegalMoves(g, oppSym).length > 0) return null;
+      let my = 0, opp = 0;
+      for (let y = 0; y < g.length; y++)
+        for (let x = 0; x < g[0].length; x++) {
+          if (g[y][x] === mySym) my++;
+          else if (g[y][x] === oppSym) opp++;
+        }
+      let diff = my - opp;
+      if (fewerDiscsWins) diff = -diff;
+      if (diff > 0) return 100000 - ply + diff;
+      if (diff < 0) return -(100000 - ply) + diff;
+      return getDrawScore(stance);
+    },
+    evaluateHeuristic: (g) => {
+      let myScore = 0, oppScore = 0;
+      for (let y = 0; y < g.length; y++) {
+        for (let x = 0; x < g[0].length; x++) {
+          const v = g[y][x];
+          if (v === ' ') continue;
+          const w = (g[0].length === 8 && g.length === 8) ? OTHELLO_WEIGHTS[y][x] : 1;
+          const val = w * 10 + 1;
+          if (v === mySym) myScore += val;
+          else if (v === oppSym) oppScore += val;
+        }
+      }
+      if (fewerDiscsWins) [myScore, oppScore] = [oppScore, myScore];
+      return combineStanceHeuristic(myScore, oppScore, stance);
+    }
+  });
+
+  return bestMove || legal[0];
 }
 
 export default {
@@ -133,9 +190,9 @@ export default {
       }
       return { keepTurn: false };
     },
-    selectAiMove(s, playerIndex, isSmart) {
+    selectAiMove(s, playerIndex, isSmart, stance = 'neutral') {
       if (!isSmart) return null;
-      const mv = othelloGetSmartAiMove(s, playerIndex);
+      const mv = othelloGetSmartAiMove(s, playerIndex, stance);
       return mv ? { type: 'loc', ...mv } : null;
     },
     calculateWinnerScore(s, winnerIdx) {
@@ -160,8 +217,9 @@ export default {
       for (let x = 0; x < session.width; x++) {
         const val = session.grid[y] && session.grid[y][x] ? session.grid[y][x] : '';
         const isLastMove = session.lastMoveX === x && session.lastMoveY === y;
+        const isHint = ctx.activeHint && ctx.activeHint.x === x && ctx.activeHint.y === y;
         const cell = document.createElement('button');
-        cell.className = 'othello-cell' + (isLastMove ? ' last-move' : '');
+        cell.className = 'othello-cell' + (isLastMove ? ' last-move' : '') + (isHint ? ' hint-cell' : '');
         cell.disabled = !canPlay || (val !== '' && val !== ' ');
         cell.setAttribute('aria-label', `Row ${y + 1}, Column ${x + 1}`);
 

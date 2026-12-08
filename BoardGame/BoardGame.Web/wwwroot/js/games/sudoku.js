@@ -235,6 +235,55 @@ export default {
         }
       }
       return [0];
+    },
+    getHint(s, _playerIndex, stance) {
+      const sol = (s.customState && s.customState.solution) || [];
+      let fallback = null;
+      for (let y = 0; y < 9; y++) {
+        for (let x = 0; x < 9; x++) {
+          if (sudokuGetDigitAt(s.grid, x, y) !== 0) continue;
+          let solDigit = (sol[y] && sol[y][x]) ? sol[y][x] : 0;
+          if (!solDigit || !sudokuCanSolveWithPlacement(s.grid, x, y, solDigit)) {
+            for (let d = 1; d <= 9; d++) {
+              if (sudokuCanSolveWithPlacement(s.grid, x, y, d)) {
+                solDigit = d;
+                break;
+              }
+            }
+          }
+          if (!solDigit) continue;
+          if (!fallback) fallback = { x, y, digit: solDigit };
+          let candidates = 0;
+          for (let d = 1; d <= 9; d++) {
+            const box = Math.floor(y / 3) * 3 + Math.floor(x / 3);
+            let ok = true;
+            for (let i = 0; i < 9 && ok; i++) {
+              if (sudokuGetDigitAt(s.grid, i, y) === d || sudokuGetDigitAt(s.grid, x, i) === d) ok = false;
+              const bx = Math.floor(box % 3) * 3 + (i % 3);
+              const by = Math.floor(box / 3) * 3 + Math.floor(i / 3);
+              if (sudokuGetDigitAt(s.grid, bx, by) === d) ok = false;
+            }
+            if (ok) candidates++;
+          }
+          if (candidates === 1) {
+            return {
+              x, y, digit: solDigit,
+              hintType: 'solve',
+              reason: `Naked single: only ${solDigit} fits at (${x}, ${y}).`,
+              stance: stance || 'neutral'
+            };
+          }
+        }
+      }
+      if (fallback) {
+        return {
+          x: fallback.x, y: fallback.y, digit: fallback.digit,
+          hintType: 'solve',
+          reason: `Next solvable cell: place ${fallback.digit} at (${fallback.x}, ${fallback.y}).`,
+          stance: stance || 'neutral'
+        };
+      }
+      return null;
     }
   },
   render(session, ctx) {
@@ -268,6 +317,7 @@ export default {
         const isSelected = ctx.selectedSudokuCell && ctx.selectedSudokuCell.x === x && ctx.selectedSudokuCell.y === y;
         const isSameDigit = ctx.highlightedSudokuDigit && digit === ctx.highlightedSudokuDigit;
         const isLastMove = session.lastMoveX === x && session.lastMoveY === y;
+        const isHint = ctx.activeHint && ctx.activeHint.x === x && ctx.activeHint.y === y;
 
         const cell = document.createElement('button');
         cell.type = 'button';
@@ -277,7 +327,8 @@ export default {
           (y === 2 || y === 5 ? ' subgrid-bottom' : '') +
           (isSelected ? ' selected' : '') +
           (isSameDigit ? ' same-digit' : '') +
-          (isLastMove ? ' last-move' : '');
+          (isLastMove ? ' last-move' : '') +
+          (isHint ? ' hint-cell' : '');
         cell.textContent = digit;
         cell.setAttribute('aria-label', `Row ${y + 1}, Column ${x + 1}${digit ? `, ${digit}` : ''}`);
 

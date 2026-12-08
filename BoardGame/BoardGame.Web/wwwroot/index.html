@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./css/style.css?v=33">
+  <link rel="stylesheet" href="./css/style.css?v=34">
 </head>
 <body>
   <div class="app-container">
@@ -32,6 +32,9 @@
         </div>
       </div>
       <div class="header-right">
+        <button id="btn-hint" class="icon-btn hidden" title="Get Hint" aria-label="Get Hint">
+          <span class="hint-btn-icon" style="font-size: 1.1rem; line-height: 1;">💡</span>
+        </button>
         <button id="btn-undo" class="icon-btn hidden" title="Undo Last Move" aria-label="Undo Move">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
         </button>
@@ -119,6 +122,22 @@
 
       <!-- Floating Emojis Overlay -->
       <div id="reaction-container" class="reaction-container"></div>
+
+      <!-- Hint Banner -->
+      <div id="hint-banner" class="hint-banner hidden" role="status" aria-live="polite">
+        <div class="hint-banner-main">
+          <span class="hint-banner-icon">💡</span>
+          <span id="hint-text" class="hint-banner-text"></span>
+        </div>
+        <div class="hint-banner-actions">
+          <div id="hint-intent-group" class="hint-intent-group hidden">
+            <button type="button" class="pill-btn btn-xs active" data-hint-stance="neutral">Best Move</button>
+            <button type="button" class="pill-btn btn-xs" data-hint-stance="counter">Counter / Draw</button>
+          </div>
+          <button type="button" id="btn-apply-hint" class="btn btn-xs btn-primary">✅ Apply</button>
+          <button type="button" id="btn-close-hint" class="modal-close" title="Dismiss Hint" aria-label="Dismiss Hint">&times;</button>
+        </div>
+      </div>
 
       <div id="board-container" class="board-container connect4-mode">
         <!-- Rendered dynamically by JS -->
@@ -245,6 +264,23 @@
             <button class="pill-btn" data-diff="easy">Casual (Easy)</button>
             <button class="pill-btn active" data-diff="smart">Master (Smart)</button>
           </div>
+          <label class="section-label" style="margin-top: 0.75rem;">AI Stance</label>
+          <div class="pill-group" id="group-stance">
+            <button class="pill-btn active" data-stance="neutral">⚖️ Neutral</button>
+            <button class="pill-btn" data-stance="aggressive">⚔️ Aggressive</button>
+            <button class="pill-btn" data-stance="passive">🛡️ Passive</button>
+            <button class="pill-btn" data-stance="counter">🤝 Counter / Draw</button>
+          </div>
+        </div>
+
+        <!-- Hints Policy -->
+        <div class="form-section">
+          <label class="section-label">In-Game Hints</label>
+          <div class="pill-group two-col" id="group-hints-enabled">
+            <button class="pill-btn active" data-hints="on">💡 Enabled</button>
+            <button class="pill-btn" data-hints="off">🚫 Disabled (Ranked)</button>
+          </div>
+          <small class="setting-hint">Using a hint excludes that game from leaderboards.</small>
         </div>
 
         <!-- Room Options (shown when room is selected) -->
@@ -590,6 +626,18 @@
           <small class="setting-hint">AI skill level pre-selected for vs AI matches.</small>
         </div>
 
+        <!-- 6c2. Default AI Stance -->
+        <div class="form-section">
+          <label class="section-label">Default AI Stance</label>
+          <div class="pill-group" id="group-setting-stance">
+            <button class="pill-btn active" data-stance="neutral">⚖️ Neutral</button>
+            <button class="pill-btn" data-stance="aggressive">⚔️ Aggressive</button>
+            <button class="pill-btn" data-stance="passive">🛡️ Passive</button>
+            <button class="pill-btn" data-stance="counter">🤝 Counter / Draw</button>
+          </div>
+          <small class="setting-hint">Strategic posture for Smart AI bots and default hint intent.</small>
+        </div>
+
         <!-- 6d. Default Board Size -->
         <div class="form-section">
           <label class="section-label">Default Board Size</label>
@@ -796,7 +844,7 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=39"></script>
+  <script type="module" src="./js/app.js?v=40"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol !== 'file:' && window.location.hostname !== 'appassets.androidplatform.net') {
       navigator.serviceWorker.register('./sw.js').catch(() => {});

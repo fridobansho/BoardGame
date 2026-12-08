@@ -49,6 +49,7 @@ namespace BoardGame.Addon.Deduction.Implementations.Mastermind
         public IDictionary<IPlayer, IPiece> PlayerPieces { get; private set; } = new Dictionary<IPlayer, IPiece>();
         public int CurrentRow => _currentRow;
         public bool IsSolved => _solved;
+        public IReadOnlyList<int[]> Feedback => _feedback;
 
         public void MapPieces(IEnumerable<IPlayer> players)
         {

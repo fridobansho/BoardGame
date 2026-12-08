@@ -452,9 +452,25 @@ export default {
       if (s.p2GamePoints > s.p1GamePoints) return [1];
       return [0, 1];
     },
-    selectAiMove(s, playerIndex, isSmart) {
-      const mv = scrabbleGetAiMove(s, playerIndex, isSmart);
+    selectAiMove(s, playerIndex, isSmart, stance = 'neutral') {
+      const mv = scrabbleGetAiMove(s, playerIndex, isSmart, stance);
       return { type: 'word', ...mv };
+    },
+    getHint(s, playerIndex, stance = 'neutral') {
+      const mv = scrabbleGetAiMove(s, playerIndex, true, stance);
+      if (!mv || mv.isPass || !mv.placements || mv.placements.length === 0) {
+        return { isPass: true, hintType: 'best', reason: 'No valid words available — pass your turn.', stance };
+      }
+      const word = mv.placements.map(p => p.letter).join('');
+      return {
+        x: mv.placements[0].x,
+        y: mv.placements[0].y,
+        placements: mv.placements,
+        suggestedText: word,
+        hintType: stance === 'counter' ? 'counter' : 'best',
+        reason: `Play '${word}' starting at (${mv.placements[0].x}, ${mv.placements[0].y}).`,
+        stance
+      };
     },
     getViewState(s) {
       const p1Rack = [...(s.custom.p1Rack || [])];

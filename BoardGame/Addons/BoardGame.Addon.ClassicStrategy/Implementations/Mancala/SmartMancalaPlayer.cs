@@ -1,14 +1,16 @@
 namespace BoardGame.Library.Implementations.Mancala
 {
     using System;
+    using System.Collections.Generic;
+    using Enumerations;
     using Interfaces;
+    using Search;
 
-    public class SmartMancalaPlayer : IPlayer
+    public class SmartMancalaPlayer : IStanceAwarePlayer
     {
-        private readonly Random _random = new();
-
         public string Name { get; }
         public int PlayerIndex { get; set; } = 1;
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         internal bool IsMisere { get; set; } = false;
 
         public SmartMancalaPlayer(string name = "Mancala Bot (Smart)")
@@ -19,51 +21,111 @@ namespace BoardGame.Library.Implementations.Mancala
         public ILocation GetMove(IBoard board)
         {
             int y = PlayerIndex == 0 ? 1 : 0;
-            int bestScore = int.MinValue;
-            Location bestMove = new Location(0, y);
-
-            for (int x = 0; x < MancalaLogic.PitCountPerSide; x++)
+            // Fast 14-slot representation: 0..5 = P1 pits (x=0..5, y=1), 6 = P1 store,
+            // 7..12 = P2 pits (x=5..0, y=0), 13 = P2 store
+            var state = new int[14];
+            for (int x = 0; x < 6; x++)
             {
-                int stones = MancalaLogic.GetPitCount(board, x, y);
-                if (stones <= 0) continue;
+                state[x] = MancalaLogic.GetPitCount(board, x, 1);
+                state[7 + (5 - x)] = MancalaLogic.GetPitCount(board, x, 0);
+            }
+            state[6] = MancalaLogic.GetPitCount(board, 6, 1);
+            state[13] = MancalaLogic.GetPitCount(board, 6, 0);
 
-                int heuristicScore = 0;
-                // Distance to own store: for P1 (y=1) is (6 - x), for P2 (y=0) is (x + 1)
-                int distToStore = PlayerIndex == 0 ? (6 - x) : (x + 1);
-
-                // Extra turn landing directly in store
-                if (stones == distToStore || (stones > distToStore && (stones - distToStore) % 13 == 0))
-                {
-                    heuristicScore += 500;
-                }
-
-                // Store gain
-                if (stones >= distToStore)
-                {
-                    heuristicScore += 40;
-                }
-
-                // Simple capture check (within own row before wrapping)
-                int targetX = PlayerIndex == 0 ? (x + stones) : (x - stones);
-                if (targetX >= 0 && targetX < 6 && MancalaLogic.GetPitCount(board, targetX, y) == 0)
-                {
-                    int opp = MancalaLogic.GetPitCount(board, targetX, 1 - y);
-                    if (opp > 0)
-                    {
-                        heuristicScore += 100 + opp * 25;
-                    }
-                }
-
-                int score = (IsMisere ? -heuristicScore : heuristicScore) + _random.Next(0, 3);
-
+            int mySide = PlayerIndex == 0 ? 1 : -1;
+            int bestPitX = -1;
+            int bestScore = int.MinValue;
+            for (int x = 0; x < 6; x++)
+            {
+                int idx = PlayerIndex == 0 ? x : (7 + (5 - x));
+                if (state[idx] <= 0) continue;
+                var next = (int[])state.Clone();
+                bool extraTurn = SimulateMancala(next, x, PlayerIndex);
+                int score = SearchMancala(next, 4, extraTurn ? 1 : -1, int.MinValue + 1, int.MaxValue - 1, mySide, IsMisere, Stance);
+                if (extraTurn && !IsMisere) score += 80;
                 if (score > bestScore)
                 {
                     bestScore = score;
-                    bestMove = new Location(x, y);
+                    bestPitX = x;
                 }
             }
 
-            return bestMove;
+            return new Location(bestPitX >= 0 ? bestPitX : 0, y);
+        }
+
+        private static int SearchMancala(int[] s, int depth, int side, int alpha, int beta, int mySide, bool isMisere, AiStance stance)
+        {
+            int p1Sum = 0, p2Sum = 0;
+            for (int i = 0; i < 6; i++) { p1Sum += s[i]; p2Sum += s[7 + i]; }
+            if (p1Sum == 0 || p2Sum == 0)
+            {
+                int p1Tot = s[6] + p1Sum, p2Tot = s[13] + p2Sum;
+                int diff = mySide == 1 ? (p1Tot - p2Tot) : (p2Tot - p1Tot);
+                if (isMisere) diff = -diff;
+                if (diff > 0) return side * (AlphaBetaSearcher.WinScore + diff);
+                if (diff < 0) return side * (-AlphaBetaSearcher.WinScore + diff);
+                return side * AlphaBetaSearcher.GetDrawScore(stance);
+            }
+            if (depth <= 0)
+            {
+                int myStore = mySide == 1 ? s[6] : s[13];
+                int oppStore = mySide == 1 ? s[13] : s[6];
+                if (isMisere) (myStore, oppStore) = (oppStore, myStore);
+                int eval = stance == AiStance.CounterDraw
+                    ? -Math.Abs(myStore - oppStore) * 20
+                    : AlphaBetaSearcher.CombineStanceHeuristic(myStore * 15, oppStore * 15, stance);
+                return side * eval;
+            }
+
+            int actualPIdx = (side == 1 ? mySide : -mySide) == 1 ? 0 : 1;
+            int best = int.MinValue + 1;
+            for (int x = 0; x < 6; x++)
+            {
+                int idx = actualPIdx == 0 ? x : (7 + (5 - x));
+                if (s[idx] <= 0) continue;
+                var next = (int[])s.Clone();
+                bool extraTurn = SimulateMancala(next, x, actualPIdx);
+                int val = extraTurn
+                    ? SearchMancala(next, depth - 1, side, alpha, beta, mySide, isMisere, stance)
+                    : -SearchMancala(next, depth - 1, -side, -beta, -alpha, mySide, isMisere, stance);
+                if (val > best) best = val;
+                if (val > alpha) alpha = val;
+                if (alpha >= beta) break;
+            }
+            return best;
+        }
+
+        private static bool SimulateMancala(int[] s, int pitX, int playerIdx)
+        {
+            int idx = playerIdx == 0 ? pitX : (7 + (5 - pitX));
+            int stones = s[idx];
+            s[idx] = 0;
+            int ownStore = playerIdx == 0 ? 6 : 13;
+            int oppStore = playerIdx == 0 ? 13 : 6;
+            int cur = idx;
+            while (stones > 0)
+            {
+                cur = (cur + 1) % 14;
+                if (cur == oppStore) continue;
+                s[cur]++;
+                stones--;
+            }
+            if (cur == ownStore) return true;
+            if (s[cur] == 1)
+            {
+                bool isOwnPit = (playerIdx == 0 && cur >= 0 && cur < 6) || (playerIdx == 1 && cur >= 7 && cur < 13);
+                if (isOwnPit)
+                {
+                    int oppIdx = 12 - cur;
+                    if (s[oppIdx] > 0)
+                    {
+                        s[ownStore] += s[oppIdx] + 1;
+                        s[oppIdx] = 0;
+                        s[cur] = 0;
+                    }
+                }
+            }
+            return false;
         }
     }
 }

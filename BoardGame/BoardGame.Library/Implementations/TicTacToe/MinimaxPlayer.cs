@@ -1,11 +1,14 @@
 namespace BoardGame.Library.Implementations.TicTacToe
 {
+    using Enumerations;
     using Interfaces;
+    using Search;
     using System;
     using System.Collections.Generic;
 
-    public class MinimaxPlayer : IPlayer
+    public class MinimaxPlayer : IStanceAwarePlayer
     {
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         private static readonly (int dx, int dy)[] Directions =
         {
             (1, 0),
@@ -147,10 +150,10 @@ namespace BoardGame.Library.Implementations.TicTacToe
                 else
                 {
                     totalScore = attackScore >= 100_000
-                        ? 1_000_000
+                        ? (Stance == AiStance.CounterDraw ? 400_000 : 1_000_000)
                         : defenseScore >= 100_000
-                            ? 500_000
-                            : attackScore * 2 + defenseScore;
+                            ? (Stance == AiStance.CounterDraw || Stance == AiStance.Passive ? 900_000 : 500_000)
+                            : AlphaBetaSearcher.CombineStanceHeuristic(attackScore * 2, -defenseScore, Stance);
                 }
 
                 if (totalScore > bestScore || (totalScore == bestScore && _random.Next(2) == 0))
@@ -165,9 +168,9 @@ namespace BoardGame.Library.Implementations.TicTacToe
 
         private int Minimax(IBoard board, int depth, bool isMaximizing, IPiece myPiece, IPiece opponentPiece, int target, int alpha, int beta)
         {
-            if (HasWon(board, myPiece.Value, target, ExactTargetOnly)) return IsMisere ? depth - 10 : 10 - depth;
-            if (HasWon(board, opponentPiece.Value, target, ExactTargetOnly)) return IsMisere ? 10 - depth : depth - 10;
-            if (IsFull(board)) return 0;
+            if (HasWon(board, myPiece.Value, target, ExactTargetOnly)) return IsMisere ? depth - 1000 : 1000 - depth;
+            if (HasWon(board, opponentPiece.Value, target, ExactTargetOnly)) return IsMisere ? 1000 - depth : depth - 1000;
+            if (IsFull(board)) return AlphaBetaSearcher.GetDrawScore(Stance);
 
             if (isMaximizing)
             {
