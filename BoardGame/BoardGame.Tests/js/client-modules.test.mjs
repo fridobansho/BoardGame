@@ -114,13 +114,13 @@ test('client-utils: readJsonResponse handles JSON, empty body, HTML fallback, an
   await assert.rejects(() => readJsonResponse(badJsonRes), /Invalid JSON response/);
 });
 
-test('game-registry: invariants for core 5 + all 16 addon games, mode gating, and aliases', async () => {
+test('game-registry: invariants for core 5 + all 19 addon games, mode gating, and aliases', async () => {
   // Before loading addons, only the 5 core built-in games are registered
   assert.equal(Object.keys(GAME_REGISTRY).length, 5);
   await loadAllNodeAddons();
 
   const games = Object.values(GAME_REGISTRY);
-  assert.equal(games.length, 21);
+  assert.equal(games.length, 24);
   assert.ok(getActiveCategories().length >= 7);
 
   const seenAliases = new Set();
@@ -140,12 +140,12 @@ test('game-registry: invariants for core 5 + all 16 addon games, mode gating, an
   }
 
   // Mode gating invariant: Daily/Solo only for puzzle games
-  for (const puzzle of ['sudoku', 'wordle', 'minesweeper']) {
+  for (const puzzle of ['sudoku', 'wordle', 'minesweeper', 'spider', 'mahjong']) {
     assert.equal(supportsDailyMode(puzzle), true);
     assert.equal(supportsSoloMode(puzzle), true);
     assert.equal(supportsAiVsAiMode(puzzle), false);
   }
-  for (const h2h of ['connect4', 'tictactoe', 'hex', 'chomp', 'othello', 'checkers', 'mancala', 'scrabble', 'snakesandladders']) {
+  for (const h2h of ['connect4', 'tictactoe', 'hex', 'chomp', 'othello', 'checkers', 'mancala', 'scrabble', 'snakesandladders', 'chinesecheckers']) {
     assert.equal(supportsDailyMode(h2h), false);
     assert.equal(supportsSoloMode(h2h), false);
   }

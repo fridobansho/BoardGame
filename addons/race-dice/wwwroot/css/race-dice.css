@@ -5,7 +5,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: min(98vw, calc(94vw + var(--focus-vw-boost, 0vw)), calc(680px + var(--focus-extra-w, 0px)));
+  max-width: min(94vw, 680px);
 }
 
 .bg-hud-bar {
@@ -168,7 +168,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: min(98vw, calc(94vw + var(--focus-vw-boost, 0vw)), max(260px, calc(100dvh - 280px + var(--focus-extra-h, 0px))), calc(520px + var(--focus-extra-w, 0px)));
+  max-width: min(94vw, 520px);
 }
 
 .ludo-svg {

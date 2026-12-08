@@ -5,7 +5,7 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  max-width: min(98vw, calc(96vw + var(--focus-vw-boost, 0vw)), calc(760px + var(--focus-extra-w, 0px)));
+  max-width: min(96vw, 760px);
 }
 
 .bs-fleets {
@@ -27,7 +27,7 @@
   grid-template-columns: repeat(10, 1fr);
   gap: 2px;
   width: 100%;
-  max-width: calc(340px + var(--focus-extra-w, 0px) * 0.5);
+  max-width: 340px;
   background: #0c4a6e;
   padding: 6px;
   border-radius: 10px;
@@ -60,7 +60,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: min(98vw, calc(94vw + var(--focus-vw-boost, 0vw)), calc(420px + var(--focus-extra-w, 0px) * 0.6));
+  max-width: min(94vw, 420px);
 }
 
 .mm-rows {

@@ -1,0 +1,57 @@
+/* Chinese Checkers 6-Pointed Star Board */
+.cc-board {
+  position: relative;
+  width: min(94vw, 560px, calc(100dvh - 180px));
+  aspect-ratio: 1 / 1.08;
+  border-radius: 50%;
+  background: radial-gradient(circle at center, #1e293b 0%, #0f172a 75%, #020617 100%);
+  border: 3px solid rgba(148, 163, 184, 0.35);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  margin: 0 auto;
+}
+
+.cc-hole {
+  position: absolute;
+  width: 5.1%;
+  height: 4.7%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1.5px solid rgba(148, 163, 184, 0.45);
+  background: rgba(15, 23, 42, 0.85);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.cc-hole.zone-p1 {
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.cc-hole.zone-p2 {
+  border-color: rgba(244, 63, 94, 0.5);
+}
+
+.cc-hole.piece-b {
+  background: radial-gradient(circle at 32% 32%, #7dd3fc, #0284c7 65%, #075985 100%);
+  border-color: #e0f2fe;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+.cc-hole.piece-w {
+  background: radial-gradient(circle at 32% 32%, #fda4af, #e11d48 65%, #881337 100%);
+  border-color: #ffe4e6;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+.cc-hole.selected {
+  outline: 3px solid #facc15;
+  transform: translate(-50%, -50%) scale(1.18);
+  z-index: 5;
+}
+
+.cc-hole.legal-dest {
+  background: rgba(74, 222, 128, 0.35);
+  border-color: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.75);
+  transform: translate(-50%, -50%) scale(1.1);
+}

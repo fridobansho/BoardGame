@@ -23,7 +23,7 @@ namespace BoardGame.Tests.Implementations
             service.LoadedPacks.Count.ShouldBe(6);
 
             var catalog = service.BuildCatalog(registry);
-            catalog.Games.Count.ShouldBe(21); // 5 core + 16 addon games
+            catalog.Games.Count.ShouldBe(24); // 5 core + 19 addon games
             catalog.Categories.Select(c => c.Id).ShouldContain("alignment");
             catalog.Categories.Select(c => c.Id).ShouldContain("strategy");
             catalog.Categories.Select(c => c.Id).ShouldContain("puzzles");

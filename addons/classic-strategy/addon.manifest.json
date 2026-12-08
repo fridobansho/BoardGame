@@ -2,13 +2,16 @@
   "id": "classic-strategy",
   "name": "Classic Strategy Pack",
   "version": "1.0.0",
-  "description": "Chomp & Nim, Othello, Hex, and Mancala.",
+  "description": "Chomp & Nim, Othello, Hex, Mancala, and Chinese Checkers.",
   "assembly": "BoardGame.Addon.ClassicStrategy.dll",
   "enabledByDefault": true,
   "scripts": [
     "js/chomp.js",
     "js/hex.js",
-    "js/mancala.js"
+    "js/mancala.js",
+    "js/chinesecheckers.js"
   ],
-  "styles": []
+  "styles": [
+    "css/chinesecheckers.css"
+  ]
 }

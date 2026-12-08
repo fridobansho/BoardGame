@@ -160,3 +160,59 @@
   opacity: 0.65;
   border-color: #22c55e;
 }
+
+/* Spider Solitaire 10-column responsive adjustments */
+.spider-table {
+  max-width: min(96vw, 840px);
+}
+
+.spider-foundations {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.spider-found-slot {
+  min-width: 38px;
+  min-height: 54px;
+}
+
+.spider-found-slot .playing-card {
+  min-height: 54px;
+  padding: 3px;
+  font-size: 0.72rem;
+}
+
+.spider-tableau {
+  gap: 4px;
+}
+
+.spider-tableau .playing-card {
+  min-height: 58px;
+  padding: 3px 4px;
+  font-size: 0.74rem;
+}
+
+.spider-tableau .playing-card.stacked {
+  margin-top: -40px;
+}
+
+.spider-tableau .playing-card.stacked:first-child {
+  margin-top: 0;
+}
+
+@media (max-width: 600px) {
+  .spider-tableau {
+    gap: 2px;
+  }
+  .spider-tableau .playing-card {
+    min-height: 48px;
+    padding: 2px;
+    font-size: 0.64rem;
+  }
+  .spider-tableau .playing-card.stacked {
+    margin-top: -33px;
+  }
+  .spider-tableau .card-center {
+    font-size: 0.95rem;
+  }
+}

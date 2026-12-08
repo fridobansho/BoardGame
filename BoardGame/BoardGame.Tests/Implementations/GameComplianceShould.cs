@@ -36,6 +36,8 @@ namespace BoardGame.Tests.Implementations
         [TestCase("battleship", "standard")]
         [TestCase("dotsandboxes", "standard")]
         [TestCase("dominoes", "standard")]
+        [TestCase("chinesecheckers", "standard")]
+        [TestCase("chinesecheckers", "fast")]
         public void CompleteRandomizedAiVsAiPlayoutWithoutExceptions(string gameType, string variant)
         {
             var (_, _, board, logic) = GameFactory.CreateGame(gameType, "vs-ai", "easy", variant);

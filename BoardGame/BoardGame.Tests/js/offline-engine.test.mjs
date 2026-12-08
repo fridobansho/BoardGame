@@ -428,10 +428,10 @@ test('Expansion Packs: offline engine parity for Race, Card, Deduction, and Terr
 
 test('Hints, AI stances, and leaderboard exclusion across offline games', () => {
   const engine = createEngine();
-  const sampleGames = ['connect4', 'tictactoe', 'othello', 'checkers', 'sudoku', 'minesweeper', 'wordle', 'mastermind', 'freecell', 'klondike', 'mancala', 'hex', 'chomp'];
+  const sampleGames = ['connect4', 'tictactoe', 'othello', 'checkers', 'sudoku', 'minesweeper', 'wordle', 'mastermind', 'freecell', 'klondike', 'spider', 'mahjong', 'mancala', 'hex', 'chomp', 'chinesecheckers'];
 
   for (const g of sampleGames) {
-    const mode = ['sudoku', 'minesweeper', 'wordle', 'mastermind', 'freecell', 'klondike'].includes(g) ? 'solo' : 'pass-and-play';
+    const mode = ['sudoku', 'minesweeper', 'wordle', 'mastermind', 'freecell', 'klondike', 'spider', 'mahjong'].includes(g) ? 'solo' : 'pass-and-play';
     const created = engine.createSession({ gameType: g, mode, aiStance: 'counter' });
     const h = engine.getHint(created.session.id, created.playerToken, 'counter');
     assert.equal(h.success, true, `Expected hint for ${g}: ${h.error}`);
