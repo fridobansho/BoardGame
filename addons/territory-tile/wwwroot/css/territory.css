@@ -1,5 +1,6 @@
 /* Territory & Tile Addon Pack Styles */
 .dab-grid {
+  --dab-cell-size: 44px;
   display: grid;
   gap: 2px;
   align-items: center;
@@ -10,6 +11,10 @@
   border: 2px solid rgba(148, 163, 184, 0.25);
 }
 
+.app-container.focus-mode .dab-grid {
+  --dab-cell-size: 56px;
+}
+
 .dab-dot {
   width: 12px;
   height: 12px;
@@ -18,7 +23,7 @@
 }
 
 .dab-edge-h {
-  width: 44px;
+  width: var(--dab-cell-size, 44px);
   height: 10px;
   border-radius: 5px;
   border: none;
@@ -28,7 +33,7 @@
 
 .dab-edge-v {
   width: 10px;
-  height: 44px;
+  height: var(--dab-cell-size, 44px);
   border-radius: 5px;
   border: none;
   background: rgba(148, 163, 184, 0.2);
@@ -45,8 +50,8 @@
 }
 
 .dab-box {
-  width: 44px;
-  height: 44px;
+  width: var(--dab-cell-size, 44px);
+  height: var(--dab-cell-size, 44px);
   border-radius: 6px;
   display: flex;
   align-items: center;
@@ -65,7 +70,7 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  max-width: min(96vw, 720px);
+  max-width: min(98vw, calc(96vw + var(--focus-vw-boost, 0vw)), calc(720px + var(--focus-extra-w, 0px)));
 }
 
 .dom-chain {
