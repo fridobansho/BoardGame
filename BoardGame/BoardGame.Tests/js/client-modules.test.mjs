@@ -276,3 +276,13 @@ test('game-registry: per-user disabledPacks filters catalog and ensureGamePackLo
     globalThis.fetch = origFetch;
   }
 });
+
+test('game-registry: singleton state survives ?v= query-string imports and renderers dispatch to addon plugins', async () => {
+  await loadAllNodeAddons();
+  const regQuery = await import('../../BoardGame.Web/wwwroot/js/game-registry.js?v=999');
+  assert.equal(Boolean(regQuery.GAME_PLUGINS.mahjong), true);
+  assert.equal(Boolean(regQuery.GAME_PLUGINS.spider), true);
+  assert.equal(Boolean(regQuery.GAME_PLUGINS.chinesecheckers), true);
+  assert.equal(regQuery.getGamePlugin('mahjong').meta.id, 'mahjong');
+  assert.equal(regQuery.getGamePlugin('spider').meta.id, 'spider');
+});

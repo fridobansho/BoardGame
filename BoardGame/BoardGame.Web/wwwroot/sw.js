@@ -1,4 +1,4 @@
-const CACHE_NAME = 'boardgame-v5';
+const CACHE_NAME = 'boardgame-v6';
 
 const PRECACHE_ASSETS = [
   './',

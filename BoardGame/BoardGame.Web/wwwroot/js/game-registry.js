@@ -26,16 +26,29 @@ const DEFAULT_CATEGORIES = {
   territory: { id: 'territory', label: 'Territory & Tile', icon: '🗺️' }
 };
 
-export const GAME_PLUGINS = {};
-export const GAME_REGISTRY = {};
-export const VARIANT_OPTIONS = {};
-export const GAME_CATEGORY_MAP = {};
-export const CATEGORY_REGISTRY = {};
-export const DAILY_PUZZLE_GAMES = new Set();
-export const SOLO_GAMES = new Set();
-export const AI_VS_AI_GAMES = new Set();
-export const HEAD_TO_HEAD_GAMES = new Set();
-export const GRID_OPTIONS = {};
+const _regState = globalThis.__BG_REGISTRY_STATE__ || (globalThis.__BG_REGISTRY_STATE__ = {
+  GAME_PLUGINS: {},
+  GAME_REGISTRY: {},
+  VARIANT_OPTIONS: {},
+  GAME_CATEGORY_MAP: {},
+  CATEGORY_REGISTRY: {},
+  DAILY_PUZZLE_GAMES: new Set(),
+  SOLO_GAMES: new Set(),
+  AI_VS_AI_GAMES: new Set(),
+  HEAD_TO_HEAD_GAMES: new Set(),
+  GRID_OPTIONS: {}
+});
+
+export const GAME_PLUGINS = _regState.GAME_PLUGINS;
+export const GAME_REGISTRY = _regState.GAME_REGISTRY;
+export const VARIANT_OPTIONS = _regState.VARIANT_OPTIONS;
+export const GAME_CATEGORY_MAP = _regState.GAME_CATEGORY_MAP;
+export const CATEGORY_REGISTRY = _regState.CATEGORY_REGISTRY;
+export const DAILY_PUZZLE_GAMES = _regState.DAILY_PUZZLE_GAMES;
+export const SOLO_GAMES = _regState.SOLO_GAMES;
+export const AI_VS_AI_GAMES = _regState.AI_VS_AI_GAMES;
+export const HEAD_TO_HEAD_GAMES = _regState.HEAD_TO_HEAD_GAMES;
+export const GRID_OPTIONS = _regState.GRID_OPTIONS;
 
 const loadedScriptUrls = new Set();
 const loadedStyleUrls = new Set();
@@ -128,8 +141,11 @@ export function resetToBuiltInPlugins() {
   }
 }
 
-// Initialize with built-in core plugins immediately on module load
-resetToBuiltInPlugins();
+// Initialize with built-in core plugins immediately on first module load
+if (!_regState.initialized) {
+  _regState.initialized = true;
+  resetToBuiltInPlugins();
+}
 
 export function getActiveCategories() {
   const usedCats = new Set(Object.values(GAME_REGISTRY).map(g => g.category));
