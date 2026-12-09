@@ -186,15 +186,16 @@ async function importAddonScript(url, metaByGameId = {}) {
 }
 
 async function loadAddonPackAssets(addon, { base = '', isOfflineBundle = false, metaByGameId = {} } = {}) {
+  const vSuffix = (!isOfflineBundle && addon.version) ? `?v=${encodeURIComponent(addon.version)}` : '';
   for (const stylePath of (addon.styles || [])) {
-    const href = isOfflineBundle ? `./${stylePath.replace(/^\/+/, '')}` : `${base}${stylePath}`;
+    const href = isOfflineBundle ? `./${stylePath.replace(/^\/+/, '')}` : `${base}${stylePath}${vSuffix}`;
     injectStylesheet(href);
   }
   for (const scriptPath of (addon.scripts || [])) {
     try {
       const url = isOfflineBundle
         ? new URL(`./${scriptPath.replace(/^\/+/, '')}`, globalThis.location?.href || import.meta.url).href
-        : `${base}${scriptPath}`;
+        : `${base}${scriptPath}${vSuffix}`;
       await importAddonScript(url, metaByGameId);
     } catch (err) {
       console.warn(`Failed to load addon script ${scriptPath}:`, err);

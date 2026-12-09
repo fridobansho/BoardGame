@@ -1,7 +1,7 @@
 {
   "id": "card-games",
   "name": "Card Games Pack",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Klondike Solitaire, Spider Solitaire, FreeCell, and Memory / Concentration.",
   "assembly": "BoardGame.Addon.CardGames.dll",
   "enabledByDefault": true,

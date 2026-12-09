@@ -293,6 +293,9 @@ export default {
     boardEl.className = `mj-board ${isMini ? 'mj-mini' : 'mj-turtle'}`;
     boardEl.style.aspectRatio = `${maxHx} / ${maxHy * 1.28}`;
 
+    const stageEl = document.createElement('div');
+    stageEl.className = 'mj-stage';
+
     // Sort by Z, then Hy, then Hx so upper/lower-right tiles paint cleanly on top
     const ordered = [...active].sort((a, b) => (a.z - b.z) || (a.hy - b.hy) || (a.hx - b.hx));
     for (const tile of ordered) {
@@ -301,12 +304,12 @@ export default {
       const el = document.createElement('button');
       el.type = 'button';
       el.className = `mj-tile ${disp.cls}` + (free ? ' free' : ' blocked') + (selId === tile.id ? ' selected' : '');
-      const zShiftX = tile.z * -0.45;
-      const zShiftY = tile.z * -0.65;
+      const zShiftX = tile.z * -0.4;
+      const zShiftY = tile.z * -0.55;
       el.style.left = `calc(${(tile.hx / maxHx) * 100}% + ${zShiftX}%)`;
       el.style.top = `calc(${(tile.hy / maxHy) * 100}% + ${zShiftY}%)`;
-      el.style.width = `${(2 / maxHx) * 94}%`;
-      el.style.height = `${(2 / maxHy) * 94}%`;
+      el.style.width = `${(2 / maxHx) * 95}%`;
+      el.style.height = `${(2 / maxHy) * 95}%`;
       el.style.zIndex = String(tile.z * 100 + tile.hy * 2 + tile.hx);
       el.innerHTML = `<span class="mj-main">${disp.main}</span><span class="mj-sub">${disp.sub}</span>`;
 
@@ -329,9 +332,10 @@ export default {
           }
         }
       });
-      boardEl.appendChild(el);
+      stageEl.appendChild(el);
     }
 
+    boardEl.appendChild(stageEl);
     wrap.appendChild(boardEl);
     ctx.boardContainer.appendChild(wrap);
   }

@@ -1,7 +1,7 @@
 {
   "id": "classic-puzzles",
   "name": "Classic Puzzles & Board Pack",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Wordle, Scrabble, Minesweeper, Mahjong Solitaire, and Snakes & Ladders.",
   "assembly": "BoardGame.Addon.ClassicPuzzles.dll",
   "enabledByDefault": true,
