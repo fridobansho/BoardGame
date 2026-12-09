@@ -19,4 +19,10 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="8.0.1" />
   </ItemGroup>
 
+  <Target Name="AutoPublishRelease" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(IsPublishing)' != 'true' and '$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="$(MSBuildProjectFullPath)"
+             Targets="Publish"
+             Properties="IsPublishing=true;Configuration=$(Configuration);PublishDir=$(MSBuildThisFileDirectory)..\..\publish\;BuildProjectReferences=false" />
+  </Target>
+
 </Project>
