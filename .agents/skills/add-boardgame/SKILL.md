@@ -10,6 +10,7 @@ description: >-
 ## 1. Engine Implementation (`BoardGame.Library`)
 1. Add game logic under `BoardGame/BoardGame.Library/Implementations/<GameName>/`:
    - Implement `IMoveGameLogic` (supporting `Location`, `PieceMove`, `WordMove`, or `SudokuMove`).
+   - If supporting both `PieceMove` and `Location`, always check `move is PieceMove` **before** `move is Location` (`PieceMove` inherits `Location`).
    - Implement optional capability interfaces as needed: `IScoredGameLogic`, `ICustomStateGameLogic`, `ITurnFlowGameLogic` (extra turns/passes), `ILegalMoveProvider`, `IGameViewStateProvider` (racks/redacted state), and `IPostMoveInfoProvider` (post-move text/coords for stochastic/dice games).
 2. Add a `<GameName>Plugin : GamePluginBase` and register it in `GamePluginRegistry.CreateDefaultRegistry()` (`BoardGame/BoardGame.Library/Implementations/GamePluginRegistry.cs`). `GameSession` and `GameFactory` resolve plugins automatically—do not add per-game `switch` branches in `GameSession.cs`.
 
@@ -19,7 +20,7 @@ description: >-
    - In `render(session, ctx)`, gate interactive actions with `session.status === 'InProgress' && !session.isAiTurn && !ctx.isSpectator && ctx.replayIndex === null`, and dispatch moves via `ctx.submitMove(x, y)`, `ctx.submitPieceMove(...)`, or `ctx.submitWordMove(...)` (never `ctx.makeMove`).
    - For games where tokens start off-board (`pos === 0`), render starting token indicators in the HUD/controls from turn 0.
 2. Add the game pill button (with matching `data-category`) to `#group-game`, `#group-setting-fav`, and `#group-lb-filter` in `BoardGame/BoardGame.Web/wwwroot/index.html` (and add any new category pill to `#group-game-category` and `#group-setting-fav-category`).
-3. Add styles in `BoardGame/BoardGame.Web/wwwroot/css/games.css` and bump `?v=N` on changed imports (`games.css` in `style.css`, and `style.css` / `app.js` in `index.html`).
+3. Add styles in the addon's `css/` (and register in `addon.manifest.json`, bumping `version`) or `BoardGame.Web/wwwroot/css/games.css`; bump `?v=N` on `style.css`/`app.js` in `index.html` and `CACHE_NAME` in `sw.js` (keep `game-registry.js` import specifiers identical across all modules).
 
 ## 3. Verification
 1. Add unit/session tests in `BoardGame/BoardGame.Tests/Implementations/<GameName>/`, add a `TestCase` in `GameComplianceShould.cs`, and update the built-in plugin count in `GamePluginRegistryShould.cs` and `BoardGame/BoardGame.Tests/js/client-modules.test.mjs`.
