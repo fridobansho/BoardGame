@@ -972,6 +972,8 @@ export class OfflineSessionManager {
       player2Rack: viewState.player2Rack ?? null,
       tileBagCount: viewState.tileBagCount ?? 0,
       bonusGrid: viewState.bonusGrid ?? null,
+      extraState: viewState.extraState ?? null,
+      customState: s.customState ? JSON.parse(JSON.stringify(s.customState)) : null,
       variant: s.variant,
       aiStance: s.aiStance || 'neutral',
       hintsEnabled: s.hintsEnabled !== false,

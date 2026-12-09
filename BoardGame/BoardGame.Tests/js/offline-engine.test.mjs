@@ -424,6 +424,14 @@ test('Expansion Packs: offline engine parity for Race, Card, Deduction, and Terr
   // Dominoes AI step
   const dom = engine.createSession({ gameType: 'dominoes', mode: 'ai-vs-ai' });
   assert.equal(engine.stepAiMove(dom.session.id).success, true);
+
+  // Card games & Mahjong must expose customState in DTO for rendering
+  const sp = engine.createSession({ gameType: 'spider', mode: 'solo', variant: '1suit' });
+  assert.equal(sp.session.customState.tableau.length, 10);
+  assert.equal(sp.session.customState.stock.length, 50);
+
+  const mj = engine.createSession({ gameType: 'mahjong', mode: 'solo', variant: 'turtle' });
+  assert.equal(mj.session.customState.tiles.length, 144);
 });
 
 test('Hints, AI stances, and leaderboard exclusion across offline games', () => {

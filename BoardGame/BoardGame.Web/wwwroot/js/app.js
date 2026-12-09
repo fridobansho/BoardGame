@@ -415,6 +415,8 @@ import {
       player2Rack: s.player2Rack || s.Player2Rack || [],
       tileBagCount: Number(s.tileBagCount !== undefined ? s.tileBagCount : (s.TileBagCount || 0)),
       bonusGrid: s.bonusGrid || s.BonusGrid || null,
+      extraState: s.extraState || s.ExtraState || null,
+      customState: s.customState || s.CustomState || null,
       variant: (s.variant || s.Variant || 'standard').toLowerCase(),
       aiStance: (s.aiStance || s.AiStance || 'neutral').toLowerCase(),
       hintsEnabled: s.hintsEnabled !== undefined ? Boolean(s.hintsEnabled) : (s.HintsEnabled !== undefined ? Boolean(s.HintsEnabled) : true),
