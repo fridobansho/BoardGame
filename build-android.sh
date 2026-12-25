@@ -29,8 +29,8 @@ for ver in 35.0.0 34.0.0 33.0.2; do
     break
   fi
 done
-if [ -z "$BUILD_TOOLS_DIR" ]; then
-  BUILD_TOOLS_DIR="$(ls -d "$ANDROID_SDK"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)"
+if [ -z "$BUILD_TOOLS_DIR" ] && [ -d "$ANDROID_SDK/build-tools" ]; then
+  BUILD_TOOLS_DIR="$(find "$ANDROID_SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1 || true)"
 fi
 
 PLATFORM_JAR=""
@@ -40,6 +40,9 @@ for api in android-35 android-36 android-34; do
     break
   fi
 done
+if [ -z "$PLATFORM_JAR" ] && [ -d "$ANDROID_SDK/platforms" ]; then
+  PLATFORM_JAR="$(find "$ANDROID_SDK/platforms" -mindepth 2 -maxdepth 2 -name android.jar | sort -V | tail -n 1 || true)"
+fi
 
 if [ -z "$BUILD_TOOLS_DIR" ] || [ -z "$PLATFORM_JAR" ]; then
   echo "Error: Android build-tools or android.jar not found under $ANDROID_SDK" >&2
@@ -71,7 +74,7 @@ if [ -n "$NODE_BIN" ]; then
   done
   if [ -d "$ADDONS_DIR" ]; then
     shopt -s nullglob
-    for js_file in "$ADDONS_DIR"/*/wwwroot/js/*.js; do
+    for js_file in "$ADDONS_DIR"/*/wwwroot/js/*.js "$ADDONS_DIR"/*/wwwroot/*.js; do
       "$NODE_BIN" -c "$js_file"
     done
     shopt -u nullglob
@@ -85,9 +88,10 @@ cp -a "$WWWROOT_DIR"/. "$WWW_ASSETS_DIR"/
 
 if [ -d "$ADDONS_DIR" ]; then
   mkdir -p "$WWW_ASSETS_DIR/addons"
-  python3 -c '
-import json, os, shutil, sys
+  python3 - "$ADDONS_DIR" "$WWW_ASSETS_DIR/addons" << 'PYEOF'
+import json, os, re, shutil, sys
 addons_dir, out_dir = sys.argv[1], sys.argv[2]
+id_re = re.compile(r"""id\s*:\s*['"]([a-z0-9_-]+)['"]""")
 addons = []
 for entry in sorted(os.listdir(addons_dir)):
     pack_dir = os.path.join(addons_dir, entry)
@@ -102,21 +106,58 @@ for entry in sorted(os.listdir(addons_dir)):
     if os.path.isdir(pack_www):
         shutil.copytree(pack_www, os.path.join(out_dir, manifest["id"]), dirs_exist_ok=True)
     pid = manifest["id"]
+    games = []
+    for s in manifest.get("scripts", []):
+        rel = s.lstrip("/")
+        script_path = os.path.join(pack_www, rel)
+        gid = os.path.splitext(os.path.basename(rel))[0]
+        if os.path.isfile(script_path):
+            with open(script_path, "r", encoding="utf-8") as sf:
+                m = id_re.search(sf.read())
+            if m:
+                gid = m.group(1)
+        games.append(gid)
     addons.append({
         "id": pid,
         "name": manifest.get("name", pid),
         "version": manifest.get("version", "1.0.0"),
         "description": manifest.get("description", ""),
         "scripts": ["addons/" + pid + "/" + s.lstrip("/") for s in manifest.get("scripts", [])],
-        "styles": ["addons/" + pid + "/" + s.lstrip("/") for s in manifest.get("styles", [])]
+        "styles": ["addons/" + pid + "/" + s.lstrip("/") for s in manifest.get("styles", [])],
+        "games": games
     })
 with open(os.path.join(out_dir, "catalog.json"), "w", encoding="utf-8") as f:
     json.dump({"addons": addons}, f, indent=2)
-' "$ADDONS_DIR" "$WWW_ASSETS_DIR/addons"
+PYEOF
 fi
 
 rm -rf "$BUILD_DIR"
-mkdir -p "$GEN_DIR" "$CLASSES_DIR" "$DEX_DIR" "$DIST_DIR"
+mkdir -p "$GEN_DIR" "$CLASSES_DIR" "$DEX_DIR" "$DIST_DIR" "$BUILD_DIR/test-classes"
+
+echo "Running WebAssetHelperTest..."
+javac --release 11 -d "$BUILD_DIR/test-classes" \
+  "$MAIN_DIR/java/com/boardgame/app/WebAssetHelper.java" \
+  "$APP_DIR/src/test/java/com/boardgame/app/WebAssetHelperTest.java"
+java -cp "$BUILD_DIR/test-classes" com.boardgame.app.WebAssetHelperTest
+
+echo "Synthesizing CLI AndroidManifest.xml..."
+python3 - "$MAIN_DIR/AndroidManifest.xml" "$BUILD_DIR/AndroidManifest.xml" << 'PYEOF'
+import sys, xml.etree.ElementTree as ET
+src, dst = sys.argv[1], sys.argv[2]
+ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+android_ns = "{http://schemas.android.com/apk/res/android}"
+tree = ET.parse(src)
+root = tree.getroot()
+root.set("package", "com.boardgame.app")
+root.set(android_ns + "versionCode", "1")
+root.set(android_ns + "versionName", "1.0.0")
+if root.find("uses-sdk") is None:
+    uses_sdk = ET.Element("uses-sdk")
+    uses_sdk.set(android_ns + "minSdkVersion", "24")
+    uses_sdk.set(android_ns + "targetSdkVersion", "35")
+    root.insert(0, uses_sdk)
+tree.write(dst, encoding="utf-8", xml_declaration=True)
+PYEOF
 
 echo "Compiling Android resources with aapt2..."
 "$AAPT2" compile --dir "$MAIN_DIR/res" -o "$BUILD_DIR/res.zip"
@@ -125,7 +166,7 @@ echo "Linking resources and assets..."
 "$AAPT2" link \
   -o "$BUILD_DIR/unaligned.apk" \
   -I "$PLATFORM_JAR" \
-  --manifest "$MAIN_DIR/AndroidManifest.xml" \
+  --manifest "$BUILD_DIR/AndroidManifest.xml" \
   -A "$ASSETS_DIR" \
   --java "$GEN_DIR" \
   "$BUILD_DIR/res.zip"
@@ -162,7 +203,7 @@ if [ ! -f "$KEYSTORE" ]; then
     -keyalg RSA \
     -keysize 2048 \
     -validity 10000 \
-    -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+    -dname "CN=Android Debug,O=Android,C=US"
 fi
 
 echo "Signing APK with apksigner..."

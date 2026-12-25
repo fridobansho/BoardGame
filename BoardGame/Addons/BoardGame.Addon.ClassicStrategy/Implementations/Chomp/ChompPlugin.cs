@@ -43,26 +43,36 @@ namespace BoardGame.Library.Implementations.Chomp
 
         public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
         {
-            bool isNim = options.Variant == "nim" || options.Variant == "nim_misere";
+            string variant = options.Variant is "normal" or "nim" or "nim_misere" ? options.Variant : "standard";
+            bool isNim = variant == "nim" || variant == "nim_misere";
             if (isNim)
             {
-                return (options.Variant, new Board(7, 4), new ChompLogic
+                return (variant, new Board(7, 4), new ChompLogic
                 {
                     IsRowOnlyNim = true,
-                    IsMisere = options.Variant == "nim_misere"
+                    IsMisere = variant == "nim_misere"
                 });
             }
 
             int width = options.CustomWidth is >= 2 and <= 10 ? options.CustomWidth.Value : 5;
             int height = options.CustomHeight is >= 2 and <= 10 ? options.CustomHeight.Value : 4;
-            return (options.Variant, new Board(width, height), new ChompLogic
+            return (variant, new Board(width, height), new ChompLogic
             {
                 IsRowOnlyNim = false,
-                IsMisere = options.Variant != "normal"
+                IsMisere = variant != "normal"
             });
         }
 
-        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) => new SmartChompPlayer(name);
+        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic)
+        {
+            var ai = new SmartChompPlayer(name);
+            if (gameLogic is ChompLogic cl)
+            {
+                ai.IsRowOnlyNim = cl.IsRowOnlyNim;
+                ai.IsMisere = cl.IsMisere;
+            }
+            return ai;
+        }
 
         public override IPiece ResolvePiece(string value)
         {

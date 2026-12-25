@@ -49,31 +49,20 @@ namespace BoardGame.Library.Implementations
         public static WordMove Pass { get; } = new WordMove(Array.Empty<TilePlacement>(), isPass: true);
 
         public WordMove(IEnumerable<TilePlacement> placements, bool isPass = false)
-            : base(GetAnchorX(placements), GetAnchorY(placements))
+            : this(placements != null ? placements.Where(p => p != null).ToList() : new List<TilePlacement>(), isPass, alreadyMaterialized: true)
+        {
+        }
+
+        private WordMove(List<TilePlacement> placements, bool isPass, bool alreadyMaterialized)
+            : base(placements.Count > 0 ? placements[0].X : 0, placements.Count > 0 ? placements[0].Y : 0)
         {
             IsPass = isPass;
-            Placements = placements != null
-                ? placements.Where(p => p != null).ToList()
-                : new List<TilePlacement>();
+            Placements = placements;
         }
 
         public WordMove(params TilePlacement[] placements)
             : this((IEnumerable<TilePlacement>)placements, false)
         {
-        }
-
-        private static int GetAnchorX(IEnumerable<TilePlacement> placements)
-        {
-            if (placements == null) return 0;
-            var first = placements.FirstOrDefault(p => p != null);
-            return first?.X ?? 0;
-        }
-
-        private static int GetAnchorY(IEnumerable<TilePlacement> placements)
-        {
-            if (placements == null) return 0;
-            var first = placements.FirstOrDefault(p => p != null);
-            return first?.Y ?? 0;
         }
 
         public static WordMove FromWord(IBoard board, int startX, int startY, bool horizontal, string word)

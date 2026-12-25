@@ -12,6 +12,9 @@ namespace BoardGame.Library.Implementations.Mancala
         public int PlayerIndex { get; set; } = 1;
         public AiStance Stance { get; set; } = AiStance.Neutral;
         internal bool IsMisere { get; set; } = false;
+        internal MancalaLogic Logic { get; set; }
+        internal int P1StoreOverride { get; set; } = -1;
+        internal int P2StoreOverride { get; set; } = -1;
 
         public SmartMancalaPlayer(string name = "Mancala Bot (Smart)")
         {
@@ -29,8 +32,22 @@ namespace BoardGame.Library.Implementations.Mancala
                 state[x] = MancalaLogic.GetPitCount(board, x, 1);
                 state[7 + (5 - x)] = MancalaLogic.GetPitCount(board, x, 0);
             }
-            state[6] = MancalaLogic.GetPitCount(board, 6, 1);
-            state[13] = MancalaLogic.GetPitCount(board, 6, 0);
+            if (P1StoreOverride >= 0 && P2StoreOverride >= 0)
+            {
+                state[6] = P1StoreOverride;
+                state[13] = P2StoreOverride;
+            }
+            else if (Logic != null)
+            {
+                var (p1Store, p2Store) = Logic.GetStoreCounts();
+                state[6] = p1Store;
+                state[13] = p2Store;
+            }
+            else
+            {
+                state[6] = MancalaLogic.GetPitCount(board, 6, 1);
+                state[13] = MancalaLogic.GetPitCount(board, 6, 0);
+            }
 
             int mySide = PlayerIndex == 0 ? 1 : -1;
             int bestPitX = -1;
@@ -41,7 +58,10 @@ namespace BoardGame.Library.Implementations.Mancala
                 if (state[idx] <= 0) continue;
                 var next = (int[])state.Clone();
                 bool extraTurn = SimulateMancala(next, x, PlayerIndex);
-                int score = SearchMancala(next, 4, extraTurn ? 1 : -1, int.MinValue + 1, int.MaxValue - 1, mySide, IsMisere, Stance);
+                // SearchMancala returns score from `side`'s perspective (Negamax), so negate when turn passes
+                int score = extraTurn
+                    ? SearchMancala(next, 4, 1, int.MinValue + 1, int.MaxValue - 1, mySide, IsMisere, Stance)
+                    : -SearchMancala(next, 4, -1, int.MinValue + 1, int.MaxValue - 1, mySide, IsMisere, Stance);
                 if (extraTurn && !IsMisere) score += 80;
                 if (score > bestScore)
                 {
@@ -50,7 +70,7 @@ namespace BoardGame.Library.Implementations.Mancala
                 }
             }
 
-            return new Location(bestPitX >= 0 ? bestPitX : 0, y);
+            return bestPitX >= 0 ? new Location(bestPitX, y) : new Location(-1, -1);
         }
 
         private static int SearchMancala(int[] s, int depth, int side, int alpha, int beta, int mySide, bool isMisere, AiStance stance)

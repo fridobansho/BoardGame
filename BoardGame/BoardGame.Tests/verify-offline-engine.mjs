@@ -212,7 +212,73 @@ console.log('12. Testing Minesweeper (first-click safe, flag toggle, flood-fill)
   assert.ok(revRes.session.player1GamePoints >= 10);
 }
 
-console.log('13. Testing Offline Leaderboard & Standings...');
+console.log('13. Testing Expansion Addon Games (13 games across 6 packs)...');
+{
+  // Card games: klondike, spider, freecell, memory
+  const kl = engine.createSession({ gameType: 'klondike', mode: 'daily', player1Name: 'Alice' });
+  assert.equal(kl.session.status, 'InProgress');
+  assert.equal(engine.makeMove(kl.session.id, { x: 0, y: 0 }).success, true);
+
+  const sp = engine.createSession({ gameType: 'spider', mode: 'solo', variant: '1suit', player1Name: 'Alice' });
+  assert.equal(sp.session.status, 'InProgress');
+  assert.equal(engine.makeMove(sp.session.id, { x: 0, y: 0 }).success, true);
+
+  const fc = engine.createSession({ gameType: 'freecell', mode: 'solo', player1Name: 'Alice' });
+  assert.equal(fc.session.status, 'InProgress');
+  const fcTop = engine.sessions.get(fc.session.id);
+  const fcCol0Len = fcTop.customState.tableau[0].length;
+  assert.equal(engine.makeMove(fc.session.id, { x: 3, y: fcCol0Len - 1, toX: 1, toY: 0 }).success, true);
+
+  const mem = engine.createSession({ gameType: 'memory', mode: 'pass-and-play', player1Name: 'Alice', player2Name: 'Bob' });
+  assert.equal(engine.makeMove(mem.session.id, { x: 0, y: 0 }).success, true);
+
+  // Classic puzzles additions: mahjong, snakesandladders
+  const mj = engine.createSession({ gameType: 'mahjong', mode: 'solo', variant: 'mini', player1Name: 'Alice' });
+  assert.equal(mj.session.status, 'InProgress');
+  assert.equal(engine.makeMove(mj.session.id, { x: -1, y: 0 }).success, true, 'Mahjong shuffle works');
+
+  const snl = engine.createSession({ gameType: 'snakesandladders', mode: 'vs-ai', player1Name: 'Alice' });
+  assert.equal(engine.makeMove(snl.session.id, { x: 0, y: 0 }).success, true);
+
+  // Classic strategy addition: chinesecheckers
+  const cc = engine.createSession({ gameType: 'chinesecheckers', mode: 'vs-ai', player1Name: 'Alice' });
+  const ccHint = engine.getHint(cc.session.id);
+  assert.equal(ccHint.success, true);
+  assert.equal(engine.makeMove(cc.session.id, { x: ccHint.hint.x, y: ccHint.hint.y, toX: ccHint.hint.toX, toY: ccHint.hint.toY }).success, true);
+
+  // Deduction: battleship, mastermind
+  const bs = engine.createSession({ gameType: 'battleship', mode: 'vs-ai', player1Name: 'Alice' });
+  assert.equal(engine.makeMove(bs.session.id, { x: 0, y: 0 }).success, true);
+
+  const mm = engine.createSession({ gameType: 'mastermind', mode: 'daily', player1Name: 'Alice' });
+  assert.equal(engine.makeMove(mm.session.id, {
+    x: 0, y: 0,
+    placements: ['R', 'G', 'B', 'Y'].map((letter, x) => ({ x, y: 0, letter }))
+  }).success, true);
+  assert.equal(mm.session.canUndo, false);
+
+  // Race & Dice: backgammon, ludo
+  const bg = engine.createSession({ gameType: 'backgammon', mode: 'pass-and-play', player1Name: 'Alice', player2Name: 'Bob' });
+  const bgHint = engine.getHint(bg.session.id);
+  assert.equal(bgHint.success, true);
+  assert.equal(engine.makeMove(bg.session.id, { x: bgHint.hint.x, y: bgHint.hint.y, toX: bgHint.hint.toX, toY: bgHint.hint.toY }).success, true);
+
+  const ludo = engine.createSession({ gameType: 'ludo', mode: 'pass-and-play', player1Name: 'Alice', player2Name: 'Bob' });
+  const ludoHint = engine.getHint(ludo.session.id);
+  assert.equal(ludoHint.success, true);
+  assert.equal(engine.makeMove(ludo.session.id, { x: ludoHint.hint.x, y: ludoHint.hint.y }).success, true);
+
+  // Territory & Tile: dotsandboxes, dominoes
+  const dab = engine.createSession({ gameType: 'dotsandboxes', mode: 'pass-and-play', player1Name: 'Alice', player2Name: 'Bob' });
+  assert.equal(engine.makeMove(dab.session.id, { x: 1, y: 0 }).success, true);
+
+  const dom = engine.createSession({ gameType: 'dominoes', mode: 'pass-and-play', player1Name: 'Alice', player2Name: 'Bob' });
+  const domHint = engine.getHint(dom.session.id);
+  assert.equal(domHint.success, true);
+  assert.equal(engine.makeMove(dom.session.id, { x: domHint.hint.x, y: domHint.hint.y }).success, true);
+}
+
+console.log('14. Testing Offline Leaderboard & Standings...');
 {
   const lb = engine.getLeaderboard('wordle', 'daily');
   assert.ok(lb.entries.length >= 1, 'Daily Wordle win should appear in offline leaderboard');
@@ -221,4 +287,4 @@ console.log('13. Testing Offline Leaderboard & Standings...');
   assert.ok(lb.standings.length >= 1);
 }
 
-console.log('✅ All 11 offline games, AIs, variants, undo, replay, and leaderboards verified!');
+console.log('✅ All 24 offline games (5 core + 19 addon), AIs, variants, undo, replay, and leaderboards verified!');

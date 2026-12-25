@@ -58,11 +58,23 @@ namespace BoardGame.Library.Implementations.Mancala
             {
                 sp.PlayerIndex = playerIndex;
                 sp.IsMisere = IsMisere;
+                sp.Logic = this;
             }
             else if (player is RandomAiPlayer rp)
             {
                 rp.Logic = this;
             }
+        }
+
+        internal (int P1Store, int P2Store) GetStoreCounts()
+        {
+            int p1 = 0, p2 = 0;
+            foreach (var kvp in PlayerPieces)
+            {
+                if (kvp.Value?.Value == "P1") p1 = GetScore(kvp.Key);
+                else if (kvp.Value?.Value == "P2") p2 = GetScore(kvp.Key);
+            }
+            return (p1, p2);
         }
 
         public int GetScore(IPlayer player)

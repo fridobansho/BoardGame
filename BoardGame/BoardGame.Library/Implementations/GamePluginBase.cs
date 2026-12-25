@@ -42,6 +42,12 @@ namespace BoardGame.Library.Implementations
 
         public virtual IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) => null;
 
+        /// <summary>
+        /// Creates a hint AI player bound to the active <paramref name="gameLogic"/> variant and requesting <paramref name="player"/>.
+        /// </summary>
+        protected virtual IPlayer CreateHintAiPlayer(IGameLogic gameLogic, IPlayer player, AiStance stance)
+            => CreateSmartAiPlayer(player?.Name ?? "Hint", gameLogic);
+
         public virtual IPiece ResolvePiece(string value)
         {
             return value switch
@@ -154,7 +160,7 @@ namespace BoardGame.Library.Implementations
                 _ => "Best next move"
             };
 
-            var smartAi = CreateSmartAiPlayer(player?.Name ?? "Hint", gameLogic);
+            var smartAi = CreateHintAiPlayer(gameLogic, player, stance);
             if (smartAi != null)
             {
                 if (smartAi is IStanceAwarePlayer stanceAware)
@@ -163,52 +169,86 @@ namespace BoardGame.Library.Implementations
                 }
 
                 var loc = smartAi.GetMove(board);
-                if (loc != null && loc.X >= 0 && loc.Y >= 0)
+                if (loc != null && IsHintMoveValid(board, gameLogic, player, loc))
                 {
-                    if (loc is PieceMove pm)
-                    {
-                        return new GameHintResult(
-                            X: pm.FromX,
-                            Y: pm.FromY,
-                            ToX: pm.ToX,
-                            ToY: pm.ToY,
-                            HintType: hintType,
-                            Reason: $"{stanceLabel}: move ({pm.FromX}, {pm.FromY}) → ({pm.ToX}, {pm.ToY}).",
-                            Stance: stance);
-                    }
-
-                    int hx = loc.X;
-                    int hy = loc.Y;
-                    if (gameLogic is IResolvedMoveGameLogic resolver && player != null && resolver.ResolveMove(board, player, loc) is ILocation resolved)
-                    {
-                        hx = resolved.X;
-                        hy = resolved.Y;
-                    }
-
-                    return new GameHintResult(
-                        X: hx,
-                        Y: hy,
-                        HintType: hintType,
-                        Reason: $"{stanceLabel}: play at ({hx}, {hy}).",
-                        Stance: stance);
+                    return FormatHintResult(board, gameLogic, player, loc, hintType, stanceLabel, stance);
                 }
             }
 
             if (gameLogic is ILegalMoveProvider provider && player != null)
             {
                 var moves = provider.GetLegalMoves(board, player);
-                if (moves.Count > 0)
+                foreach (var m in moves)
                 {
-                    var m = moves[0];
-                    if (m is PieceMove pm)
+                    if (IsHintMoveValid(board, gameLogic, player, m))
                     {
-                        return new GameHintResult(X: pm.FromX, Y: pm.FromY, ToX: pm.ToX, ToY: pm.ToY, HintType: hintType, Reason: $"{stanceLabel}: move ({pm.FromX}, {pm.FromY}) → ({pm.ToX}, {pm.ToY}).", Stance: stance);
-                    }
-                    if (m is ILocation l)
-                    {
-                        return new GameHintResult(X: l.X, Y: l.Y, HintType: hintType, Reason: $"{stanceLabel}: play at ({l.X}, {l.Y}).", Stance: stance);
+                        return FormatHintResult(board, gameLogic, player, m, hintType, stanceLabel, stance);
                     }
                 }
+            }
+
+            return null;
+        }
+
+        private static bool IsHintMoveValid(IBoard board, IGameLogic gameLogic, IPlayer player, IMove move)
+        {
+            if (move == null) return false;
+            if (move is ILocation loc && loc.X == -1 && loc.Y == -1) return false;
+            if (gameLogic is IMoveGameLogic moveLogic && player != null)
+            {
+                return moveLogic.IsValidMove(board, player, move);
+            }
+            return move is ILocation l && gameLogic.IsValidMove(board, l);
+        }
+
+        private static GameHintResult FormatHintResult(
+            IBoard board,
+            IGameLogic gameLogic,
+            IPlayer player,
+            IMove move,
+            string hintType,
+            string stanceLabel,
+            AiStance stance)
+        {
+            if (move is PieceMove pm)
+            {
+                return new GameHintResult(
+                    X: pm.FromX,
+                    Y: pm.FromY,
+                    ToX: pm.ToX,
+                    ToY: pm.ToY,
+                    HintType: hintType,
+                    Reason: $"{stanceLabel}: move ({pm.FromX}, {pm.FromY}) → ({pm.ToX}, {pm.ToY}).",
+                    Stance: stance);
+            }
+
+            if (move is ILocation loc)
+            {
+                if (loc.X < 0)
+                {
+                    return new GameHintResult(
+                        X: loc.X,
+                        Y: loc.Y,
+                        IsPass: true,
+                        HintType: hintType,
+                        Reason: $"{stanceLabel}: pass / draw.",
+                        Stance: stance);
+                }
+
+                int hx = loc.X;
+                int hy = loc.Y;
+                if (gameLogic is IResolvedMoveGameLogic resolver && player != null && resolver.ResolveMove(board, player, loc) is ILocation resolved)
+                {
+                    hx = resolved.X;
+                    hy = resolved.Y;
+                }
+
+                return new GameHintResult(
+                    X: hx,
+                    Y: hy,
+                    HintType: hintType,
+                    Reason: $"{stanceLabel}: play at ({hx}, {hy}).",
+                    Stance: stance);
             }
 
             return null;

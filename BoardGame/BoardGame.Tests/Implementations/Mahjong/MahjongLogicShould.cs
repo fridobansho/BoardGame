@@ -69,6 +69,24 @@ namespace BoardGame.Tests.Implementations.Mahjong
             d1.InitializeBoard(new Board(12, 6));
             d2.InitializeBoard(new Board(12, 6));
             d1.Tiles.Select(t => t.Face).ShouldBe(d2.Tiles.Select(t => t.Face));
+
+            // Verify every face group has an even count (pair-solvable)
+            var counts = d1.Tiles.GroupBy(t => t.Face).ToDictionary(g => g.Key, g => g.Count());
+            foreach (var kv in counts)
+            {
+                if (!kv.Key.StartsWith("FL") && !kv.Key.StartsWith("SN"))
+                    (kv.Value % 2).ShouldBe(0, $"Expected even count for face {kv.Key}");
+            }
+
+            // Trigger shuffle move (Location(-1, 0)) and ensure active tile count stays identical & free pair exists
+            var p1 = new RandomAiPlayer("Alice", d1);
+            d1.MapPieces(new IPlayer[] { p1 });
+            var b = new Board(12, 6);
+            d1.InitializeBoard(b);
+            var before = d1.Tiles.Select(t => t.Face).ToList();
+            d1.ApplyMove(b, p1, new Location(-1, 0)).ShouldBeTrue();
+            d1.Tiles.Select(t => t.Face).ShouldBe(before, ignoreOrder: true);
+            d1.Tiles.Count(t => d1.IsTileFree(t.Id)).ShouldBeGreaterThanOrEqualTo(2);
         }
     }
 }

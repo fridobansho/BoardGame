@@ -82,7 +82,23 @@ namespace BoardGame.Tests.Implementations
             GameFactory.IsSoloOnlyPuzzle("sudoku").ShouldBeTrue();
             GameFactory.IsSoloOnlyPuzzle("wordle").ShouldBeTrue();
             GameFactory.IsSoloOnlyPuzzle("minesweeper").ShouldBeTrue();
+            GameFactory.IsSoloOnlyPuzzle("klondike").ShouldBeTrue();
+            GameFactory.IsSoloOnlyPuzzle("spider").ShouldBeTrue();
+            GameFactory.IsSoloOnlyPuzzle("freecell").ShouldBeTrue();
+            GameFactory.IsSoloOnlyPuzzle("mahjong").ShouldBeTrue();
+            GameFactory.IsSoloOnlyPuzzle("mastermind").ShouldBeTrue();
             GameFactory.IsSoloOnlyPuzzle("connect4").ShouldBeFalse();
+        }
+
+        [Test]
+        public void CreateExpansionGamesAndHandleUnknownGameFallback()
+        {
+            foreach (var id in new[] { "klondike", "spider", "freecell", "memory", "mahjong", "snakesandladders", "chinesecheckers", "battleship", "mastermind", "backgammon", "ludo", "dotsandboxes", "dominoes" })
+            {
+                var (_, _, board, logic) = GameFactory.CreateGame(id, "pass-and-play", "smart", "standard");
+                board.ShouldNotBeNull();
+                logic.ShouldNotBeNull();
+            }
         }
     }
 }

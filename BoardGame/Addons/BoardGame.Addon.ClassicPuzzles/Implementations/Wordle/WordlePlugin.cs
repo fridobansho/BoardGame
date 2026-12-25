@@ -39,10 +39,11 @@ namespace BoardGame.Library.Implementations.Wordle
 
         public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
         {
+            string variant = options.Variant == "any_word" ? "any_word" : "standard";
             var board = new Board(WordleLogic.WordLength, WordleLogic.MaxGuesses);
             var logic = options.Mode == "daily" ? WordleLogic.CreateDaily() : new WordleLogic();
-            logic.AllowAnyLetters = options.Variant == "any_word";
-            return (options.Variant, board, logic);
+            logic.AllowAnyLetters = variant == "any_word";
+            return (variant, board, logic);
         }
 
         public override string GetInvalidMoveMessage(string variant) =>
@@ -106,6 +107,7 @@ namespace BoardGame.Library.Implementations.Wordle
         public override GameHintResult GetHint(IBoard board, IGameLogic gameLogic, IPlayer player, AiStance stance = AiStance.Neutral)
         {
             if (board == null) return null;
+            if (gameLogic is WordleLogic wl && wl.IsSolved) return null;
 
             int nextRow = 0;
             var constraints = new List<(string Guess, string Feedback)>();

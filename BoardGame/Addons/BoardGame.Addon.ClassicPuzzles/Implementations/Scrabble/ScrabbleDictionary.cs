@@ -5,10 +5,20 @@ namespace BoardGame.Library.Implementations.Scrabble
 
     public static class ScrabbleDictionary
     {
+        private static readonly object _dictLock = new();
         private static readonly HashSet<string> _words = BuildDictionary();
         private static readonly List<string>[] _wordsByLetter = BuildLetterIndex(_words);
 
-        public static IReadOnlyCollection<string> Words => _words;
+        public static IReadOnlyCollection<string> Words
+        {
+            get
+            {
+                lock (_dictLock)
+                {
+                    return new List<string>(_words);
+                }
+            }
+        }
 
         public static bool IsValidWord(string word)
         {
@@ -16,14 +26,20 @@ namespace BoardGame.Library.Implementations.Scrabble
             {
                 return false;
             }
-            return _words.Contains(word.Trim().ToUpperInvariant());
+            lock (_dictLock)
+            {
+                return _words.Contains(word.Trim().ToUpperInvariant());
+            }
         }
 
         public static IReadOnlyList<string> GetWordsContaining(char letter)
         {
             char upper = char.ToUpperInvariant(letter);
             if (upper < 'A' || upper > 'Z') return Array.Empty<string>();
-            return _wordsByLetter[upper - 'A'];
+            lock (_dictLock)
+            {
+                return new List<string>(_wordsByLetter[upper - 'A']);
+            }
         }
 
         public static void AddWord(string word)
@@ -36,14 +52,17 @@ namespace BoardGame.Library.Implementations.Scrabble
                 if (c < 'A' || c > 'Z') return;
             }
 
-            if (_words.Add(upper))
+            lock (_dictLock)
             {
-                var seen = new HashSet<char>();
-                foreach (char c in upper)
+                if (_words.Add(upper))
                 {
-                    if (seen.Add(c))
+                    var seen = new HashSet<char>();
+                    foreach (char c in upper)
                     {
-                        _wordsByLetter[c - 'A'].Add(upper);
+                        if (seen.Add(c))
+                        {
+                            _wordsByLetter[c - 'A'].Add(upper);
+                        }
                     }
                 }
             }

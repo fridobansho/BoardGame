@@ -1,7 +1,7 @@
 {
   "id": "territory-tile",
   "name": "Territory & Tile Pack",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Dots & Boxes and Dominoes.",
   "assembly": "BoardGame.Addon.TerritoryTile.dll",
   "enabledByDefault": true,

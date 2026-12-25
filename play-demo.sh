@@ -5,8 +5,6 @@ set -euo pipefail
 if ! command -v dotnet >/dev/null 2>&1; then
     if [ -x "$HOME/.dotnet/dotnet" ]; then
         export PATH="$HOME/.dotnet:$PATH"
-    elif [ -x "/var/home/david/.dotnet/dotnet" ]; then
-        export PATH="/var/home/david/.dotnet:$PATH"
     elif [ -x "/home/linuxbrew/.linuxbrew/bin/dotnet" ]; then
         export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
     fi
@@ -22,10 +20,22 @@ export DOTNET_SYSTEM_NET_DISABLEIPV6=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_PATH="$SCRIPT_DIR/BoardGame/BoardGame/BoardGame.csproj"
 
+HAS_STREAM=0
+for arg in "$@"; do
+    if [ "$arg" = "--stream" ]; then
+        HAS_STREAM=1
+        break
+    fi
+done
+
 echo "=========================================================="
 echo " BoardGame Automated TUI Demo"
 echo " Playing in-place (no scrolling) with turn-by-turn animation"
-echo " Usage: ./play-demo.sh [connect4|tictactoe|chomp|gomoku|othello|nim|hex|all] [--delay <ms>] [--in-place|--stream] [--alt|--no-alt] [-i|--interactive]"
+echo " Usage: ./play-demo.sh [connect4|tictactoe|gomoku|othello|checkers|breakthrough|sudoku|chomp|nim|hex|mancala|scrabble|all] [--delay <ms>] [--in-place|--stream] [--alt|--no-alt] [-i|--interactive]"
 echo "=========================================================="
 
-dotnet run --project "$PROJECT_PATH" --no-restore --configuration Release -- --in-place "$@"
+if [ "$HAS_STREAM" -eq 1 ]; then
+    exec dotnet run --project "$PROJECT_PATH" --no-restore --configuration Release -- "$@"
+else
+    exec dotnet run --project "$PROJECT_PATH" --no-restore --configuration Release -- --in-place "$@"
+fi

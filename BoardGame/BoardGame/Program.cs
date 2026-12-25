@@ -8,25 +8,36 @@ namespace BoardGame
     using Library.Implementations.Mancala;
     using Library.Implementations.Othello;
     using Library.Implementations.Scrabble;
+    using Library.Implementations.Sudoku;
     using Library.Implementations.TicTacToe;
     using Library.Interfaces;
     using System;
+    using System.Collections.Generic;
     using System.Linq;
     using System.Threading;
 
-    class Program
+    public class Program
     {
-        static void Main(string[] args)
+        private static readonly HashSet<string> SupportedGames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "all", "connect4", "c4", "connectfour",
+            "tictactoe", "ttt", "gomoku",
+            "chomp", "nim", "othello", "hex",
+            "checkers", "draughts", "breakthrough",
+            "mancala", "scrabble", "sudoku"
+        };
+
+        public static int Main(string[] args)
         {
             if (args.Contains("--help") || args.Contains("-h"))
             {
                 PrintHelp();
-                return;
+                return 0;
             }
 
             bool forceInPlace = args.Contains("--in-place");
             bool forceStream = args.Contains("--stream");
-            bool useInPlace = forceInPlace || (!forceStream && !Console.IsOutputRedirected);
+            bool useInPlace = !forceStream && (forceInPlace || !Console.IsOutputRedirected);
 
             bool forceAlt = args.Contains("--alt");
             bool forceNoAlt = args.Contains("--no-alt");
@@ -48,156 +59,172 @@ namespace BoardGame
                     turnDelayMs = delay;
                     i++;
                 }
-                else if (arg == "all" || arg == "connect4" || arg == "c4" || arg == "connectfour" ||
-                         arg == "tictactoe" || arg == "ttt" || arg == "chomp" ||
-                         arg == "gomoku" || arg == "othello" || arg == "nim" || arg == "hex" ||
-                         arg == "checkers" || arg == "draughts" || arg == "breakthrough" ||
-                         arg == "mancala" || arg == "scrabble")
+                else if (!arg.StartsWith("-", StringComparison.Ordinal) && SupportedGames.Contains(arg))
                 {
                     requestedGame = arg;
                 }
             }
 
-            if (forceInteractive || (requestedGame == null && !Console.IsInputRedirected))
+            if (requestedGame != null && !SupportedGames.Contains(requestedGame))
             {
-                RunInteractiveMenu(useInPlace, useAlt);
-                return;
+                Console.Error.WriteLine($"Unknown game '{requestedGame}'. Run with --help to list supported games.");
+                return 1;
             }
-
-            requestedGame ??= "all";
 
             InPlaceBoardRenderer inPlaceRenderer = null;
-            IBoardRenderer renderer;
-            if (useInPlace)
-            {
-                inPlaceRenderer = new InPlaceBoardRenderer(new ConsoleRenderer(), useAlternateScreen: useAlt);
-                if (useAlt)
-                {
-                    inPlaceRenderer.EnterAlternateScreen();
-                }
-                renderer = inPlaceRenderer;
-            }
-            else
-            {
-                renderer = new ConsoleRenderer();
-            }
-
-            Console.CancelKeyPress += (s, e) => inPlaceRenderer?.Dispose();
+            ConsoleCancelEventHandler cancelHandler = (_, _) => inPlaceRenderer?.Dispose();
+            Console.CancelKeyPress += cancelHandler;
 
             try
             {
+                if (forceInteractive || (requestedGame == null && !Console.IsInputRedirected))
+                {
+                    if (useInPlace)
+                    {
+                        inPlaceRenderer = new InPlaceBoardRenderer(new ConsoleRenderer(), useAlternateScreen: useAlt);
+                    }
+                    RunInteractiveMenu(inPlaceRenderer, useAlt);
+                    return 0;
+                }
+
+                requestedGame ??= "all";
+
+                IBoardRenderer renderer;
+                if (useInPlace)
+                {
+                    inPlaceRenderer = new InPlaceBoardRenderer(new ConsoleRenderer(), useAlternateScreen: useAlt);
+                    if (useAlt)
+                    {
+                        inPlaceRenderer.EnterAlternateScreen();
+                    }
+                    renderer = inPlaceRenderer;
+                }
+                else
+                {
+                    renderer = new ConsoleRenderer();
+                }
+
+                bool effectiveInPlace = useInPlace && !Console.IsOutputRedirected;
                 Console.WriteLine("========================================");
                 Console.WriteLine("   BoardGame Multi-Game Engine (Linux)   ");
-                Console.WriteLine($"   Render Mode: {(useInPlace ? (useAlt ? "In-Place (TUI / Alternate Screen)" : "In-Place (TUI / No Scrolling)") : "Streaming (Log Output)")}");
+                Console.WriteLine($"   Render Mode: {(effectiveInPlace ? (useAlt ? "In-Place (TUI / Alternate Screen)" : "In-Place (TUI / No Scrolling)") : "Streaming (Log Output)")}");
                 if (turnDelayMs > 0)
                 {
                     Console.WriteLine($"   Turn Pacing: {turnDelayMs}ms per move");
                 }
                 Console.WriteLine("========================================");
 
+                void RunDemoGame(string title, Func<(IBoard Board, IPlayer[] Players, IGameLogic Logic)> factory)
+                {
+                    inPlaceRenderer?.Reset();
+                    if (useAlt) Console.Clear();
+                    Console.WriteLine($"\n=== {title} ===");
+                    var (b, players, logic) = factory();
+                    PlayGame(b, players, logic, renderer, turnDelayMs);
+                    if (requestedGame == "all" && turnDelayMs > 0) Thread.Sleep(1500);
+                }
+
                 if (requestedGame == "all" || requestedGame == "tictactoe" || requestedGame == "ttt")
                 {
-                    if (useAlt) Console.Clear();
-                    Console.WriteLine("\n=== Tic-Tac-Toe (Minimax AI vs Easy AI) ===");
-                    PlayGame(new Board(3, 3),
-                             new IPlayer[] { new MinimaxPlayer("Minimax (X)"), new RandomAiPlayer("Random (O)") },
-                             new TicTacToeLogic(), renderer, turnDelayMs);
-                    if (requestedGame == "all" && turnDelayMs > 0) Thread.Sleep(1500);
+                    RunDemoGame("Tic-Tac-Toe (Minimax AI vs Easy AI)", () => (
+                        new Board(3, 3),
+                        new IPlayer[] { new MinimaxPlayer("Minimax (X)"), new RandomAiPlayer("Random (O)") },
+                        new TicTacToeLogic()));
                 }
 
                 if (requestedGame == "all" || requestedGame == "gomoku")
                 {
-                    if (useAlt) Console.Clear();
-                    Console.WriteLine("\n=== Gomoku 9x9 (Smart AI vs Easy AI) ===");
-                    PlayGame(new Board(9, 9),
-                             new IPlayer[] { new MinimaxPlayer("Smart (X)"), new RandomAiPlayer("Random (O)") },
-                             new TicTacToeLogic(), renderer, turnDelayMs);
+                    RunDemoGame("Gomoku 9x9 (Smart AI vs Easy AI)", () => (
+                        new Board(9, 9),
+                        new IPlayer[] { new MinimaxPlayer("Smart (X)"), new RandomAiPlayer("Random (O)") },
+                        new TicTacToeLogic()));
                 }
 
                 if (requestedGame == "all" || requestedGame == "connect4" || requestedGame == "c4" || requestedGame == "connectfour")
                 {
-                    if (useAlt) Console.Clear();
-                    Console.WriteLine("\n=== Connect Four (Smart AI vs Easy AI) ===");
-                    PlayGame(new Board(7, 6),
-                             new IPlayer[] { new ConnectFourPlayer("Red (Smart)"), new RandomAiPlayer("Yellow (Random)") },
-                             new ConnectFourLogic(), renderer, turnDelayMs);
-                    if (requestedGame == "all" && turnDelayMs > 0) Thread.Sleep(1500);
+                    RunDemoGame("Connect Four (Smart AI vs Easy AI)", () => (
+                        new Board(7, 6),
+                        new IPlayer[] { new ConnectFourPlayer("Red (Smart)"), new RandomAiPlayer("Yellow (Random)") },
+                        new ConnectFourLogic()));
                 }
 
                 if (requestedGame == "all" || requestedGame == "chomp")
                 {
-                    if (useAlt) Console.Clear();
-                    Console.WriteLine("\n=== Chomp (Smart AI vs Easy AI) ===");
-                    PlayGame(new Board(5, 4),
-                             new IPlayer[] { new SmartChompPlayer("SmartBot"), new RandomAiPlayer("RandomBot") },
-                             new ChompLogic(), renderer, turnDelayMs);
+                    RunDemoGame("Chomp (Smart AI vs Easy AI)", () => (
+                        new Board(5, 4),
+                        new IPlayer[] { new SmartChompPlayer("SmartBot"), new RandomAiPlayer("RandomBot") },
+                        new ChompLogic()));
                 }
 
                 if (requestedGame == "all" || requestedGame == "nim")
                 {
-                    if (useAlt) Console.Clear();
-                    Console.WriteLine("\n=== Nim (Smart AI vs Easy AI) ===");
-                    PlayGame(new Board(7, 4),
-                             new IPlayer[] { new SmartChompPlayer("SmartBot"), new RandomAiPlayer("RandomBot") },
-                             new ChompLogic { IsRowOnlyNim = true, IsMisere = false }, renderer, turnDelayMs);
+                    RunDemoGame("Nim (Smart AI vs Easy AI)", () => (
+                        new Board(7, 4),
+                        new IPlayer[] { new SmartChompPlayer("SmartBot"), new RandomAiPlayer("RandomBot") },
+                        new ChompLogic { IsRowOnlyNim = true, IsMisere = false }));
                 }
 
                 if (requestedGame == "all" || requestedGame == "othello")
                 {
-                    if (useAlt) Console.Clear();
-                    Console.WriteLine("\n=== Othello (Smart AI vs Easy AI) ===");
-                    PlayGame(new Board(8, 8),
-                             new IPlayer[] { new SmartOthelloPlayer("Black (Smart)", BlackPiece.Black.Value), new RandomAiPlayer("White (Random)") },
-                             new OthelloLogic(), renderer, turnDelayMs);
+                    RunDemoGame("Othello (Smart AI vs Easy AI)", () => (
+                        new Board(8, 8),
+                        new IPlayer[] { new SmartOthelloPlayer("Black (Smart)", BlackPiece.Black.Value), new RandomAiPlayer("White (Random)") },
+                        new OthelloLogic()));
                 }
 
                 if (requestedGame == "all" || requestedGame == "hex")
                 {
-                    if (useAlt) Console.Clear();
-                    Console.WriteLine("\n=== Hex (Smart AI vs Easy AI) ===");
-                    PlayGame(new Board(7, 7),
-                             new IPlayer[] { new SmartHexPlayer("Black (Smart)"), new RandomAiPlayer("White (Random)") },
-                             new HexLogic(), renderer, turnDelayMs);
+                    RunDemoGame("Hex (Smart AI vs Easy AI)", () => (
+                        new Board(7, 7),
+                        new IPlayer[] { new SmartHexPlayer("Black (Smart)"), new RandomAiPlayer("White (Random)") },
+                        new HexLogic()));
                 }
 
                 if (requestedGame == "all" || requestedGame == "checkers" || requestedGame == "draughts")
                 {
-                    if (useAlt) Console.Clear();
-                    Console.WriteLine("\n=== Checkers (Smart AI vs Easy AI) ===");
-                    PlayGame(new Board(8, 8),
-                             new IPlayer[] { new SmartCheckersPlayer("Red (Smart)"), new RandomAiPlayer("Black (Random)") },
-                             new CheckersLogic(), renderer, turnDelayMs);
+                    RunDemoGame("Checkers (Smart AI vs Easy AI)", () => (
+                        new Board(8, 8),
+                        new IPlayer[] { new SmartCheckersPlayer("Red (Smart)"), new RandomAiPlayer("Black (Random)") },
+                        new CheckersLogic()));
                 }
 
                 if (requestedGame == "all" || requestedGame == "breakthrough")
                 {
-                    if (useAlt) Console.Clear();
-                    Console.WriteLine("\n=== Breakthrough (Smart AI vs Easy AI) ===");
-                    PlayGame(new Board(8, 8),
-                             new IPlayer[] { new SmartCheckersPlayer("Red (Smart)"), new RandomAiPlayer("Black (Random)") },
-                             new CheckersLogic { IsBreakthrough = true }, renderer, turnDelayMs);
+                    RunDemoGame("Breakthrough (Smart AI vs Easy AI)", () => (
+                        new Board(8, 8),
+                        new IPlayer[] { new SmartCheckersPlayer("Red (Smart)"), new RandomAiPlayer("Black (Random)") },
+                        new CheckersLogic { IsBreakthrough = true }));
                 }
 
                 if (requestedGame == "all" || requestedGame == "mancala")
                 {
-                    if (useAlt) Console.Clear();
-                    Console.WriteLine("\n=== Mancala (Smart AI vs Easy AI) ===");
-                    PlayGame(new Board(6, 2),
-                             new IPlayer[] { new SmartMancalaPlayer("SmartBot"), new RandomAiPlayer("RandomBot") },
-                             new MancalaLogic(), renderer, turnDelayMs);
+                    RunDemoGame("Mancala (Smart AI vs Easy AI)", () => (
+                        new Board(6, 2),
+                        new IPlayer[] { new SmartMancalaPlayer("SmartBot"), new RandomAiPlayer("RandomBot") },
+                        new MancalaLogic()));
                 }
 
                 if (requestedGame == "all" || requestedGame == "scrabble")
                 {
-                    if (useAlt) Console.Clear();
-                    Console.WriteLine("\n=== Scrabble (Smart AI vs Easy AI) ===");
-                    PlayGame(new Board(15, 15),
-                             new IPlayer[] { new SmartScrabblePlayer("SmartBot"), new RandomAiPlayer("RandomBot") },
-                             new ScrabbleLogic(), renderer, turnDelayMs);
+                    RunDemoGame("Scrabble (Smart AI vs Easy AI)", () => (
+                        new Board(15, 15),
+                        new IPlayer[] { new SmartScrabblePlayer("SmartBot"), new RandomAiPlayer("RandomBot") },
+                        new ScrabbleLogic()));
                 }
+
+                if (requestedGame == "all" || requestedGame == "sudoku")
+                {
+                    RunDemoGame("Sudoku (Generated 9x9 Puzzle)", () => (
+                        new Board(9, 9),
+                        new IPlayer[] { new RandomAiPlayer("Solver") },
+                        SudokuLogic.CreateDaily()));
+                }
+
+                return 0;
             }
             finally
             {
+                Console.CancelKeyPress -= cancelHandler;
                 inPlaceRenderer?.Dispose();
             }
         }
@@ -210,7 +237,7 @@ namespace BoardGame
             Console.WriteLine("  dotnet run --project BoardGame/BoardGame/BoardGame.csproj -- [options] [game]");
             Console.WriteLine();
             Console.WriteLine("Games:");
-            Console.WriteLine("  tictactoe (ttt, gomoku), connect4 (c4), chomp (nim), othello, hex, checkers (breakthrough), mancala, scrabble, all");
+            Console.WriteLine("  tictactoe (ttt, gomoku), connect4 (c4), chomp (nim), othello, hex, checkers (breakthrough), mancala, scrabble, sudoku, all");
             Console.WriteLine();
             Console.WriteLine("Options:");
             Console.WriteLine("  -i, --interactive   Launch the interactive game & settings menu");
@@ -222,114 +249,126 @@ namespace BoardGame
             Console.WriteLine("  -h, --help          Show this help message");
         }
 
-        private static void RunInteractiveMenu(bool useInPlace, bool useAlt)
+        private static void RunInteractiveMenu(InPlaceBoardRenderer inPlaceRenderer, bool useAlt)
         {
-            InPlaceBoardRenderer inPlaceRenderer = useInPlace
-                ? new InPlaceBoardRenderer(new ConsoleRenderer(), useAlternateScreen: useAlt)
-                : null;
-            IBoardRenderer renderer = inPlaceRenderer ?? (IBoardRenderer)new ConsoleRenderer();
+            IBoardRenderer streamRenderer = new ConsoleRenderer();
 
-            try
+            while (true)
             {
-                while (true)
+                Console.WriteLine("\n========================================");
+                Console.WriteLine("   BoardGame Multi-Game TUI");
+                Console.WriteLine("========================================");
+                Console.WriteLine("1. Tic-Tac-Toe & Gomoku");
+                Console.WriteLine("2. Connect Four");
+                Console.WriteLine("3. Chomp & Nim");
+                Console.WriteLine("4. Othello (Reversi)");
+                Console.WriteLine("5. Hex");
+                Console.WriteLine("6. Checkers & Breakthrough");
+                Console.WriteLine("7. Mancala");
+                Console.WriteLine("8. Scrabble");
+                Console.WriteLine("9. Sudoku (Solo)");
+                Console.WriteLine("0. Exit");
+                Console.Write("Select a game: ");
+
+                var rawChoice = Console.ReadLine();
+                if (rawChoice == null)
                 {
-                    Console.WriteLine("\n========================================");
-                    Console.WriteLine("   BoardGame Multi-Game TUI");
-                    Console.WriteLine("========================================");
-                    Console.WriteLine("1. Tic-Tac-Toe & Gomoku");
-                    Console.WriteLine("2. Connect Four");
-                    Console.WriteLine("3. Chomp & Nim");
-                    Console.WriteLine("4. Othello (Reversi)");
-                    Console.WriteLine("5. Hex");
-                    Console.WriteLine("6. Checkers & Breakthrough");
-                    Console.WriteLine("7. Mancala");
-                    Console.WriteLine("8. Scrabble");
-                    Console.WriteLine("0. Exit");
-                    Console.Write("Select a game: ");
+                    return;
+                }
+                var gameChoice = rawChoice.Trim();
+                if (gameChoice == "0" || string.Equals(gameChoice, "q", StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
 
-                    var gameChoice = Console.ReadLine()?.Trim();
-                    if (gameChoice == "0" || string.Equals(gameChoice, "q", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return;
-                    }
+                string gameKey = gameChoice switch
+                {
+                    "1" => "tictactoe",
+                    "2" => "connect4",
+                    "3" => "chomp",
+                    "4" => "othello",
+                    "5" => "hex",
+                    "6" => "checkers",
+                    "7" => "mancala",
+                    "8" => "scrabble",
+                    "9" => "sudoku",
+                    _ => null
+                };
 
-                    string gameKey = gameChoice switch
-                    {
-                        "1" => "tictactoe",
-                        "2" => "connect4",
-                        "3" => "chomp",
-                        "4" => "othello",
-                        "5" => "hex",
-                        "6" => "checkers",
-                        "7" => "mancala",
-                        "8" => "scrabble",
-                        _ => null
-                    };
+                if (gameKey == null)
+                {
+                    Console.WriteLine("Invalid selection.");
+                    continue;
+                }
 
-                    if (gameKey == null)
-                    {
-                        Console.WriteLine("Invalid selection.");
-                        continue;
-                    }
-
+                string modeChoice = "1";
+                bool smartAi = true;
+                if (gameKey != "sudoku")
+                {
                     Console.WriteLine("\nSelect Mode:");
                     Console.WriteLine("1. Human vs AI");
                     Console.WriteLine("2. Human vs Human");
                     Console.WriteLine("3. AI vs AI (Demo)");
                     Console.Write("Choice [1]: ");
-                    var modeChoice = Console.ReadLine()?.Trim();
+                    var rawMode = Console.ReadLine();
+                    if (rawMode == null) return;
+                    modeChoice = rawMode.Trim();
                     if (string.IsNullOrEmpty(modeChoice)) modeChoice = "1";
 
-                    bool smartAi = true;
                     if (modeChoice == "1" || modeChoice == "3")
                     {
                         Console.WriteLine("\nAI Difficulty:");
                         Console.WriteLine("1. Smart (Recommended)");
                         Console.WriteLine("2. Easy");
                         Console.Write("Choice [1]: ");
-                        var diffChoice = Console.ReadLine()?.Trim();
-                        smartAi = diffChoice != "2";
-                    }
-
-                    var (width, height, isNimVariant, isBreakthroughVariant) = PromptBoardConfig(gameKey);
-                    var board = new Board(width, height);
-                    IGameLogic logic = gameKey switch
-                    {
-                        "tictactoe" => new TicTacToeLogic(),
-                        "connect4" => new ConnectFourLogic(),
-                        "chomp" => new ChompLogic { IsRowOnlyNim = isNimVariant, IsMisere = !isNimVariant },
-                        "othello" => new OthelloLogic(),
-                        "hex" => new HexLogic(),
-                        "checkers" => new CheckersLogic { IsBreakthrough = isBreakthroughVariant },
-                        "mancala" => new MancalaLogic(),
-                        "scrabble" => new ScrabbleLogic(),
-                        _ => new TicTacToeLogic()
-                    };
-
-                    IPlayer p1 = modeChoice == "3"
-                        ? CreateAi(gameKey, smartAi, "AI 1", isFirst: true)
-                        : new ConsolePlayer("Player 1");
-
-                    IPlayer p2 = modeChoice == "2"
-                        ? new ConsolePlayer("Player 2")
-                        : CreateAi(gameKey, smartAi, "AI", isFirst: false);
-
-                    int delay = modeChoice == "3" ? 300 : 0;
-                    Console.WriteLine($"\nStarting {gameKey} ({width}x{height})...");
-                    if (useAlt) inPlaceRenderer?.EnterAlternateScreen();
-                    try
-                    {
-                        PlayGame(board, new[] { p1, p2 }, logic, renderer, delay);
-                    }
-                    finally
-                    {
-                        inPlaceRenderer?.Reset();
+                        var rawDiff = Console.ReadLine();
+                        if (rawDiff == null) return;
+                        smartAi = rawDiff.Trim() != "2";
                     }
                 }
-            }
-            finally
-            {
-                inPlaceRenderer?.Dispose();
+
+                var (width, height, isNimVariant, isBreakthroughVariant) = PromptBoardConfig(gameKey);
+                var board = new Board(width, height);
+                IGameLogic logic = gameKey switch
+                {
+                    "tictactoe" => new TicTacToeLogic(),
+                    "connect4" => new ConnectFourLogic(),
+                    "chomp" => new ChompLogic { IsRowOnlyNim = isNimVariant, IsMisere = !isNimVariant },
+                    "othello" => new OthelloLogic(),
+                    "hex" => new HexLogic(),
+                    "checkers" => new CheckersLogic { IsBreakthrough = isBreakthroughVariant },
+                    "mancala" => new MancalaLogic(),
+                    "scrabble" => new ScrabbleLogic(),
+                    "sudoku" => new SudokuLogic(),
+                    _ => new TicTacToeLogic()
+                };
+
+                IPlayer[] players = gameKey == "sudoku"
+                    ? new IPlayer[] { new ConsolePlayer("Player 1") }
+                    : new[]
+                    {
+                        modeChoice == "3" ? CreateAi(gameKey, smartAi, "AI 1", isFirst: true) : new ConsolePlayer("Player 1"),
+                        modeChoice == "2" ? new ConsolePlayer("Player 2") : CreateAi(gameKey, smartAi, "AI", isFirst: false)
+                    };
+
+                bool hasHuman = players.Any(p => p is ConsolePlayer);
+                int delay = hasHuman ? 0 : 300;
+                // Use streaming renderer when human prompts write lines so cursor tracking cannot drift
+                IBoardRenderer activeRenderer = (!hasHuman && inPlaceRenderer != null) ? inPlaceRenderer : streamRenderer;
+                Console.WriteLine($"\nStarting {gameKey} ({width}x{height})...");
+                if (!hasHuman && useAlt) inPlaceRenderer?.EnterAlternateScreen();
+                try
+                {
+                    PlayGame(board, players, logic, activeRenderer, delay);
+                }
+                finally
+                {
+                    if (!hasHuman)
+                    {
+                        inPlaceRenderer?.Reset();
+                        if (useAlt) inPlaceRenderer?.ExitAlternateScreen();
+                    }
+                }
             }
         }
 
@@ -358,6 +397,8 @@ namespace BoardGame
                     return (6, 2, false, false);
                 case "scrabble":
                     return (15, 15, false, false);
+                case "sudoku":
+                    return (9, 9, false, false);
                 default:
                     return (3, 3, false, false);
             }

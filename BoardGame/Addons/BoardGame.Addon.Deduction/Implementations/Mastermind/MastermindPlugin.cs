@@ -23,6 +23,7 @@ namespace BoardGame.Addon.Deduction.Implementations.Mastermind
         public override int DefaultHeight => 10;
         public override bool IsSoloOnlyPuzzle => true;
         public override bool SupportsUndo => false;
+        public override bool IncrementGameNumberOnDailyReset => true;
 
         public override IReadOnlyList<GameVariantDefinition> Variants { get; } = new[]
         {
@@ -73,7 +74,8 @@ namespace BoardGame.Addon.Deduction.Implementations.Mastermind
                 var chars = new char[MastermindLogic.CodeLength];
                 for (int c = 0; c < MastermindLogic.CodeLength; c++)
                 {
-                    chars[c] = (board.PieceAt(c, r)?.Value ?? "R")[0];
+                    var cell = board.PieceAt(c, r)?.Value;
+                    chars[c] = string.IsNullOrEmpty(cell) ? 'R' : cell[0];
                 }
                 history.Add((new string(chars), mm.Feedback[r][0], mm.Feedback[r][1]));
             }

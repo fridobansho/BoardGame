@@ -51,7 +51,7 @@ namespace BoardGame.Library.Implementations
                 }
             }
 
-            return valid.Count == 0 ? new Location(0, 0) : valid[_random.Next(valid.Count)];
+            return valid.Count == 0 ? new Location(-1, -1) : valid[_random.Next(valid.Count)];
         }
     }
 }

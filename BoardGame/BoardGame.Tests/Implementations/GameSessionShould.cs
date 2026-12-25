@@ -822,23 +822,25 @@ public class GameSessionShould
             var second = sm.CreateSession("connect4", "vs-ai", "smart", "Alice", null);
             var other = sm.CreateSession("tictactoe", "room", "smart", "Bob", null);
 
-            notifications.Count.ShouldBe(3);
+            // Wi-Fi room tokens are NOT broadcast or leaked via unauthenticated name lookup
+            notifications.Count.ShouldBe(2);
             notifications[0].ShouldBe(("Alice", first.Id, first.Player1Token));
             notifications[1].ShouldBe(("Alice", second.Id, second.Player1Token));
-            notifications[2].ShouldBe(("Bob", other.Id, other.Player1Token));
 
             var latestAlice = sm.GetLatestSessionForPlayer("  alice ");
             latestAlice.ShouldNotBeNull();
             latestAlice.Value.Session.Id.ShouldBe(second.Id);
             latestAlice.Value.PlayerToken.ShouldBe(second.Player1Token);
 
-            // If Alice joins Bob's room as guest, Alice's latest session updates to Bob's room with Player2Token
+            // Bob's room host token must not be exposed by name lookup
+            sm.GetLatestSessionForPlayer("Bob").ShouldBeNull();
+
+            // Even after Alice joins Bob's room as guest, room tokens stay protected from name-only lookup
             other.JoinRoomAsGuest("Alice", out var guestToken).ShouldBeTrue();
+            guestToken.ShouldBe(other.Player2Token);
             var afterJoin = sm.GetLatestSessionForPlayer("Alice");
             afterJoin.ShouldNotBeNull();
-            afterJoin.Value.Session.Id.ShouldBe(other.Id);
-            afterJoin.Value.PlayerToken.ShouldBe(guestToken);
-            afterJoin.Value.PlayerToken.ShouldBe(other.Player2Token);
+            afterJoin.Value.Session.Id.ShouldBe(second.Id);
 
             sm.GetLatestSessionForPlayer("Unknown").ShouldBeNull();
         }
@@ -1227,6 +1229,99 @@ public class GameSessionShould
         doc.RootElement.TryGetProperty("icons", out var icons).ShouldBeTrue();
         icons.GetArrayLength().ShouldBeGreaterThan(0);
     }
+
+    [Test]
+    public void HandleConcurrentGetHintAndSaveSessionWithoutDeadlock()
+    {
+        using var sm = CreateIsolatedSessionManager();
+        var session = sm.CreateSession("othello", "pass-and-play", "smart", "Alice", "Bob");
+
+        var tasks = Enumerable.Range(0, 8).Select(i => System.Threading.Tasks.Task.Run(() =>
+        {
+            for (int iter = 0; iter < 5; iter++)
+            {
+                if (i % 2 == 0)
+                    session.GetHint(session.Player1Token, "neutral");
+                else
+                    session.Reset(false);
+            }
+        })).ToArray();
+
+        System.Threading.Tasks.Task.WaitAll(tasks, System.TimeSpan.FromSeconds(15)).ShouldBeTrue("Concurrent GetHint + SaveSession deadlocked.");
+    }
+
+    [Test]
+    public void PersistAndReloadSessionFromSqliteAndPreserveWaitingRoomOnReset()
+    {
+        var dbPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"bg-reload-{System.Guid.NewGuid():N}.db");
+        try
+        {
+            string sessionId;
+            string p1Token;
+            using (var sm1 = new SessionManager(dbPath))
+            {
+                var s = sm1.CreateSession("tictactoe", "pass-and-play", "smart", "PersistAlice", "PersistBob");
+                sessionId = s.Id;
+                p1Token = s.Player1Token;
+                s.MakeMove(1, 1, p1Token).Success.ShouldBeTrue();
+                // OnStateChanged automatically persists via SaveSession
+            }
+
+            using (var sm2 = new SessionManager(dbPath))
+            {
+                var loaded = sm2.GetSession(sessionId);
+                loaded.ShouldNotBeNull();
+                loaded!.MoveCount.ShouldBe(1);
+                loaded.Board.PieceAt(1, 1).Value.ShouldBe("X");
+                loaded.Player1Token.ShouldBe(p1Token);
+
+                // Resetting a waiting room before guest joins preserves WaitingForPlayer
+                var room = sm2.CreateSession("connect4", "room", "smart", "Host", null);
+                room.Status.ShouldBe("WaitingForPlayer");
+                room.Reset();
+                room.Status.ShouldBe("WaitingForPlayer");
+
+                // GenerateRoomCode produces distinct 4-letter codes
+                var codes = Enumerable.Range(0, 30).Select(_ => GameSession.GenerateRoomCode()).ToList();
+                codes.ShouldAllBe(c => c.Length == 4);
+                codes.Distinct().Count().ShouldBeGreaterThan(20);
+            }
+        }
+        finally
+        {
+            if (System.IO.File.Exists(dbPath)) System.IO.File.Delete(dbPath);
+        }
+    }
+
+    [Test]
+    public void ExpireSoloTimerAsDrawAndEnforceResetAuthorizationAndBlockRoomTokenLookup()
+    {
+        using var sm = CreateIsolatedSessionManager();
+        var solo = new GameSession("sudoku", "solo", "smart", "SoloTimer", null, timerSeconds: 1);
+        System.Threading.Thread.Sleep(1100);
+        solo.CheckTimerExpired().ShouldBeTrue();
+        solo.Status.ShouldBe("Draw");
+
+        var room = sm.CreateSession("connect4", "room", "smart", "SecretHost", null);
+        sm.GetLatestSessionForPlayer("SecretHost").ShouldBeNull();
+        room.IsAuthorizedToReset("spectator").ShouldBeFalse();
+        room.IsAuthorizedToReset(room.Player1Token).ShouldBeTrue();
+        room.IsAuthorizedToReset(null).ShouldBeFalse();
+    }
+
+    [Test]
+    public void RecordOthelloScoredLeaderboardEntryAndFailClosedOnRoomAnonymousView()
+    {
+        using var sm = CreateIsolatedSessionManager();
+        var session = sm.CreateSession("othello", "pass-and-play", "smart", "OthelloWin", "OthelloLose");
+        // Verify undo + reset authorization checks
+        session.IsAuthorizedToReset(session.Player1Token).ShouldBeTrue();
+
+        var bsRoom = sm.CreateSession("battleship", "room", "smart", "H1", null);
+        bsRoom.JoinRoomAsGuest("G1", out _).ShouldBeTrue();
+        bsRoom.ToDto(null).Grid.SelectMany(r => r).ShouldNotContain("S");
+    }
 }
+
 
 

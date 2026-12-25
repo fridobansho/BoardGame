@@ -92,48 +92,50 @@ namespace BoardGame.Addon.CardGames.Implementations.Klondike
 
         public bool IsValidMove(IBoard board, IPlayer player, IMove move)
         {
+            if (move is PieceMove pm)
+            {
+                if (!TryGetMovingCards(pm.FromX, pm.FromY, out var cards) || cards.Count == 0)
+                    return false;
+
+                string lead = cards[0];
+
+                // Move to foundation (toX == 2)
+                if (pm.ToX == 2)
+                {
+                    if (cards.Count != 1) return false;
+                    int fIdx = pm.ToY >= 0 && pm.ToY < 4 ? pm.ToY : CardDeck.GetSuitIndex(lead);
+                    if (fIdx < 0 || fIdx >= 4) return false;
+                    var fPile = _foundations[fIdx];
+                    if (fPile.Count == 0)
+                    {
+                        return CardDeck.GetRank(lead) == 1 && CardDeck.GetSuitIndex(lead) == fIdx;
+                    }
+                    string top = fPile[^1];
+                    return CardDeck.GetSuit(lead) == CardDeck.GetSuit(top) && CardDeck.GetRank(lead) == CardDeck.GetRank(top) + 1;
+                }
+
+                // Move to tableau (toX in 3..9)
+                if (pm.ToX >= 3 && pm.ToX <= 9)
+                {
+                    int destCol = pm.ToX - 3;
+                    if (pm.FromX == pm.ToX) return false;
+                    var destPile = _tableau[destCol];
+                    if (destPile.Count == 0)
+                    {
+                        return CardDeck.GetRank(lead) == 13; // King on empty column
+                    }
+                    string top = destPile[^1];
+                    return CardDeck.IsFaceUp(top)
+                        && CardDeck.IsRed(lead) != CardDeck.IsRed(top)
+                        && CardDeck.GetRank(lead) == CardDeck.GetRank(top) - 1;
+                }
+
+                return false;
+            }
             if (move is Location)
             {
                 return _stock.Count > 0 || _waste.Count > 0;
             }
-            if (move is not PieceMove pm) return false;
-
-            if (!TryGetMovingCards(pm.FromX, pm.FromY, out var cards) || cards.Count == 0)
-                return false;
-
-            string lead = cards[0];
-
-            // Move to foundation (toX == 2)
-            if (pm.ToX == 2)
-            {
-                if (cards.Count != 1) return false;
-                int fIdx = pm.ToY >= 0 && pm.ToY < 4 ? pm.ToY : CardDeck.GetSuitIndex(lead);
-                if (fIdx < 0 || fIdx >= 4) return false;
-                var fPile = _foundations[fIdx];
-                if (fPile.Count == 0)
-                {
-                    return CardDeck.GetRank(lead) == 1 && CardDeck.GetSuitIndex(lead) == fIdx;
-                }
-                string top = fPile[^1];
-                return CardDeck.GetSuit(lead) == CardDeck.GetSuit(top) && CardDeck.GetRank(lead) == CardDeck.GetRank(top) + 1;
-            }
-
-            // Move to tableau (toX in 3..9)
-            if (pm.ToX >= 3 && pm.ToX <= 9)
-            {
-                int destCol = pm.ToX - 3;
-                if (pm.FromX == pm.ToX) return false;
-                var destPile = _tableau[destCol];
-                if (destPile.Count == 0)
-                {
-                    return CardDeck.GetRank(lead) == 13; // King on empty column
-                }
-                string top = destPile[^1];
-                return CardDeck.IsFaceUp(top)
-                    && CardDeck.IsRed(lead) != CardDeck.IsRed(top)
-                    && CardDeck.GetRank(lead) == CardDeck.GetRank(top) - 1;
-            }
-
             return false;
         }
 
@@ -171,7 +173,7 @@ namespace BoardGame.Addon.CardGames.Implementations.Klondike
             if (!IsValidMove(board, player, move))
                 return false;
 
-            if (move is Location)
+            if (move is not PieceMove && move is Location)
             {
                 if (_stock.Count > 0)
                 {

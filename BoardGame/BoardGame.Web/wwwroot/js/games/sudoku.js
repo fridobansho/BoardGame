@@ -237,7 +237,7 @@ export default {
       return [0];
     },
     getHint(s, _playerIndex, stance) {
-      const sol = (s.customState && s.customState.solution) || [];
+      const sol = (s.custom && s.custom.solution) || (s.customState && s.customState.solution) || [];
       let fallback = null;
       for (let y = 0; y < 9; y++) {
         for (let x = 0; x < 9; x++) {

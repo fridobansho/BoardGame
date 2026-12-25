@@ -37,11 +37,19 @@ export function getUtcDateString(dateObj = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
-export function getDailySeedInt(dateObj = new Date()) {
+export function getDailySeedInt(dateObj = new Date(), salt = 0) {
   const y = dateObj.getUTCFullYear();
   const m = dateObj.getUTCMonth() + 1;
   const d = dateObj.getUTCDate();
-  return y * 10000 + m * 100 + d;
+  const base = y * 10000 + m * 100 + d;
+  if (!salt) return base;
+  let h = (2166136261 ^ base) >>> 0;
+  h = Math.imul(h, 16777619) >>> 0;
+  const saltStr = String(salt);
+  for (let i = 0; i < saltStr.length; i++) {
+    h = Math.imul(h ^ saltStr.charCodeAt(i), 16777619) >>> 0;
+  }
+  return (h & 0x7FFFFFFF) || 1;
 }
 
 export function shuffleArray(arr, randFn = Math.random) {

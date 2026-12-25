@@ -103,7 +103,7 @@ export default {
       return { valid: checkBounds(s.grid, x, y), actualY: y };
     },
     applyPreparedMove(s, playerIndex) {
-      const roll = randInt(1, 6);
+      const roll = randInt(6) + 1;
       const isP1 = playerIndex === 0;
       const currentPos = isP1 ? (s.custom.p1Pos || 0) : (s.custom.p2Pos || 0);
       let target = currentPos + roll;
@@ -156,21 +156,18 @@ export default {
     },
     shouldKeepTurn(s) {
       if (s.custom && s.custom.extraTurn) {
-        return { keep: true, message: 'Rolled 6 — extra turn!' };
+        return { keepTurn: true, message: 'Rolled 6 — extra turn!' };
       }
-      return { keep: false, message: null };
+      return { keepTurn: false, message: null };
     },
     getWinners(s) {
       const winners = [];
-      if ((s.custom.p1Pos || 0) >= 100) winners.push(s.player1Name);
-      if ((s.custom.p2Pos || 0) >= 100) winners.push(s.player2Name);
+      if ((s.custom.p1Pos || 0) >= 100) winners.push(0);
+      if ((s.custom.p2Pos || 0) >= 100) winners.push(1);
       return winners;
     },
-    getEasyAiMove() {
-      return { x: 0, y: 0 };
-    },
-    getSmartAiMove() {
-      return { x: 0, y: 0 };
+    selectAiMove() {
+      return { type: 'loc', x: 0, y: 0 };
     },
     getHint(s, playerIndex, stance) {
       const pos = playerIndex === 0 ? (s.custom.p1Pos || 1) : (s.custom.p2Pos || 1);

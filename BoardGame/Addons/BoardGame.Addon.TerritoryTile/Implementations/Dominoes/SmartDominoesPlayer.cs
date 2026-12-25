@@ -8,6 +8,7 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.Dominoes
     public sealed class SmartDominoesPlayer : IStanceAwarePlayer
     {
         public AiStance Stance { get; set; } = AiStance.Neutral;
+        internal int PlayerIndexOverride { get; set; } = -1;
         private readonly DominoesLogic _logic;
 
         public SmartDominoesPlayer(string name, DominoesLogic logic = null)
@@ -20,29 +21,33 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.Dominoes
 
         public ILocation GetMove(IBoard board)
         {
-            if (_logic == null) return new Location(0, 0);
-            var legal = _logic.GetLegalMoves(board, this);
-            if (legal.Count == 0) return new Location(-1, 0);
-
-            int pIdx = _logic.PlayerPieces.TryGetValue(this, out var p) && p.Value == "B" ? 1 : 0;
+            if (_logic == null) return new Location(-1, -1);
+            int pIdx = PlayerIndexOverride >= 0
+                ? PlayerIndexOverride
+                : (_logic.PlayerPieces.TryGetValue(this, out var p) && p.Value == "B" ? 1 : 0);
             var hand = _logic.Hands[pIdx];
 
-            ILocation best = legal[0] as ILocation ?? new Location(-1, 0);
+            ILocation best = null;
             int bestPips = -1;
-            foreach (var m in legal)
+            for (int i = 0; i < hand.Count; i++)
             {
-                if (m is Location loc && loc.X >= 0 && loc.X < hand.Count)
+                var parts = hand[i].Split('-');
+                int a = int.Parse(parts[0]);
+                int b = int.Parse(parts[1]);
+                int pips = a + b;
+                foreach (int end in new[] { 0, 1 })
                 {
-                    var parts = hand[loc.X].Split('-');
-                    int pips = int.Parse(parts[0]) + int.Parse(parts[1]);
+                    bool ok = _logic.LeftEnd < 0
+                        || (end == 0 ? (a == _logic.LeftEnd || b == _logic.LeftEnd) : (a == _logic.RightEnd || b == _logic.RightEnd));
+                    if (!ok) continue;
                     if (pips > bestPips)
                     {
                         bestPips = pips;
-                        best = loc;
+                        best = new Location(i, end);
                     }
                 }
             }
-            return best;
+            return best ?? new Location(-1, 0);
         }
     }
 }

@@ -224,5 +224,30 @@ namespace BoardGame.Tests.Implementations
             player2.Verify(mock => mock.GetMove(board.Object), Times.Never);
             sut.GetWinners().ShouldBe(new[] { player1.Object });
         }
+
+        [Test]
+        public void HonorTerminalStatePrecedingWinCheckAndKeepTurnFlow()
+        {
+            var board = new Board(3, 3);
+            var p1 = new Mock<IPlayer>();
+            var p2 = new Mock<IPlayer>();
+            var players = new[] { p1.Object, p2.Object };
+            var loc = new Location(0, 0);
+            p1.Setup(p => p.GetMove(board)).Returns(loc);
+
+            var logic = new Mock<IMoveGameLogic>();
+            var term = logic.As<ITerminalStateGameLogic>();
+            logic.Setup(l => l.IsValidMove(board, p1.Object, loc)).Returns(true);
+            logic.Setup(l => l.ApplyMove(board, p1.Object, loc)).Returns(true);
+            logic.Setup(l => l.GetWinners(board, players)).Returns(new[] { p1.Object });
+            var outcome = new GameTerminalOutcome(IsDraw: true, Message: "Max guesses reached", PrecedesWinCheck: true);
+            term.Setup(t => t.TryGetTerminalState(board, players, out outcome)).Returns(true);
+
+            var sut = new Game(board, players, logic.Object);
+            sut.DoTurns();
+            sut.Status.ShouldBe(Status.Finished);
+            sut.GetWinners().ShouldBeEmpty();
+            p2.Verify(p => p.GetMove(board), Times.Never);
+        }
     }
 }

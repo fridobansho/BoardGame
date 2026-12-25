@@ -54,15 +54,21 @@ namespace BoardGame.Library.Implementations.Checkers
                 {
                     var snap = SaveSnapshot(b);
                     SimulateMove(b, move, s == 1 ? side : oppSide);
-                    return snap;
+                    return (snap, s);
                 },
-                (b, _, undo) => RestoreSnapshot(b, (IPiece[,])undo),
+                (b, _, undo) => RestoreSnapshot(b, ((IPiece[,], int))undo),
                 (b, ply) =>
                 {
-                    var myMoves = CheckersLogic.GetValidMovesForSide(b, side, MandatoryCapture, false);
-                    var oppMoves = CheckersLogic.GetValidMovesForSide(b, oppSide, MandatoryCapture, false);
-                    if (myMoves.Count == 0) return IsGiveaway ? AlphaBetaSearcher.WinScore - ply : -(AlphaBetaSearcher.WinScore - ply);
-                    if (oppMoves.Count == 0) return IsGiveaway ? -(AlphaBetaSearcher.WinScore - ply) : AlphaBetaSearcher.WinScore - ply;
+                    // Checkers terminal blockade depends on whose turn it is next:
+                    // ply is incremented after each move, so odd ply means oppSide to move, even ply means side to move.
+                    bool oppToMove = (ply % 2) == 1;
+                    string turnSide = oppToMove ? oppSide : side;
+                    if (CheckersLogic.GetValidMovesForSide(b, turnSide, MandatoryCapture, false).Count == 0)
+                    {
+                        bool sideLoses = !oppToMove;
+                        if (IsGiveaway) sideLoses = !sideLoses;
+                        return sideLoses ? -(AlphaBetaSearcher.WinScore - ply) : (AlphaBetaSearcher.WinScore - ply);
+                    }
                     return null;
                 },
                 (b, _) => EvaluateCheckersBoard(b, side, oppSide, IsGiveaway, Stance));
@@ -79,8 +85,9 @@ namespace BoardGame.Library.Implementations.Checkers
             return snap;
         }
 
-        private static void RestoreSnapshot(IBoard board, IPiece[,] snap)
+        private static void RestoreSnapshot(IBoard board, (IPiece[,] Grid, int Side) undo)
         {
+            var snap = undo.Grid;
             for (int x = 0; x < board.Width; x++)
                 for (int y = 0; y < board.Height; y++)
                     board.PieceAt(x, y, snap[x, y]);
@@ -156,20 +163,30 @@ namespace BoardGame.Library.Implementations.Checkers
 
                 if (targetVal == oppSide)
                 {
-                    score += 80;
+                    score += Stance == AiStance.Passive ? 110 : Stance == AiStance.Aggressive ? 90 : 80;
                     int distFromOurHome = Math.Abs(m.ToY - enemyGoalY);
                     score += Math.Max(0, (board.Height - distFromOurHome) * 6);
                     if (distFromOurHome <= 1) score += 250;
                 }
 
+                // Block enemy pawn one step from winning straight ahead
+                int enemyNextY = m.ToY + (side == RedCheckerPiece.Red.Value ? -1 : 1);
+                if (m.ToY == goalY + (side == RedCheckerPiece.Red.Value ? 1 : -1) &&
+                    enemyNextY >= 0 && enemyNextY < board.Height &&
+                    board.PieceAt(m.ToX, enemyNextY)?.Value == oppSide)
+                {
+                    score += 300;
+                }
+
                 int progress = side == RedCheckerPiece.Red.Value ? (board.Height - 1 - m.ToY) : m.ToY;
-                score += progress * 10;
+                score += progress * (Stance == AiStance.Aggressive ? 14 : Stance == AiStance.Passive ? 7 : 10);
 
                 int supportY = side == RedCheckerPiece.Red.Value ? m.ToY + 1 : m.ToY - 1;
                 if (supportY >= 0 && supportY < board.Height)
                 {
-                    if (m.ToX - 1 >= 0 && board.PieceAt(m.ToX - 1, supportY)?.Value == side) score += 12;
-                    if (m.ToX + 1 < board.Width && board.PieceAt(m.ToX + 1, supportY)?.Value == side) score += 12;
+                    int supportBonus = Stance == AiStance.Passive || Stance == AiStance.CounterDraw ? 18 : 12;
+                    if (m.ToX - 1 >= 0 && board.PieceAt(m.ToX - 1, supportY)?.Value == side) score += supportBonus;
+                    if (m.ToX + 1 < board.Width && board.PieceAt(m.ToX + 1, supportY)?.Value == side) score += supportBonus;
                 }
 
                 if (isGiveaway)
@@ -185,85 +202,6 @@ namespace BoardGame.Library.Implementations.Checkers
             }
 
             return bestMove;
-        }
-
-        private static int EvaluateMove(
-            IBoard origBoard,
-            IBoard simBoard,
-            PieceMove move,
-            string side,
-            string oppSide,
-            bool isGiveaway)
-        {
-            int score = 0;
-
-            bool isCapture = Math.Abs(move.Path[1].X - move.Path[0].X) == 2;
-            if (isCapture)
-            {
-                int jumpCount = move.Path.Count - 1;
-                score += jumpCount * 150;
-            }
-
-            string pieceVal = origBoard.PieceAt(move.FromX, move.FromY)?.Value;
-            bool wasKing = CheckersLogic.IsKing(pieceVal);
-            bool promotes = !wasKing &&
-                ((side == RedCheckerPiece.Red.Value && move.ToY == 0) ||
-                 (side == BlackCheckerPiece.Black.Value && move.ToY == origBoard.Height - 1));
-
-            if (promotes)
-            {
-                score += 120;
-            }
-
-            for (int x = 0; x < origBoard.Width; x++)
-            {
-                for (int y = 0; y < origBoard.Height; y++)
-                {
-                    simBoard.PieceAt(x, y, origBoard.PieceAt(x, y));
-                }
-            }
-            SimulateMove(simBoard, move, side);
-
-            var oppCaptures = CheckersLogic.GetCaptureMovesForSide(simBoard, oppSide);
-            if (oppCaptures.Count > 0)
-            {
-                int maxOppLoss = 0;
-                foreach (var cap in oppCaptures)
-                {
-                    int loss = (cap.Path.Count - 1) * 110;
-                    if (loss > maxOppLoss) maxOppLoss = loss;
-                }
-                score -= maxOppLoss;
-            }
-
-            bool oppHasMoves = oppCaptures.Count > 0 || CheckersLogic.HasStepMovesForSide(simBoard, oppSide);
-            if (!oppHasMoves)
-            {
-                score += 10000;
-            }
-
-            int centerDist = Math.Abs(move.ToX - origBoard.Width / 2);
-            score += (4 - centerDist) * 5;
-
-            if (!wasKing)
-            {
-                int advancement = side == RedCheckerPiece.Red.Value
-                    ? (origBoard.Height - 1 - move.ToY)
-                    : move.ToY;
-                score += advancement * 8;
-            }
-
-            if (move.ToX == 0 || move.ToX == origBoard.Width - 1)
-            {
-                score += 12;
-            }
-
-            if (isGiveaway)
-            {
-                score = -score;
-            }
-
-            return score;
         }
 
         private static void SimulateMove(IBoard board, PieceMove move, string side)

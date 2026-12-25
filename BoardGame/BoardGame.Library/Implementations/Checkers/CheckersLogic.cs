@@ -58,8 +58,11 @@ namespace BoardGame.Library.Implementations.Checkers
         {
             ValidatePlayers(players);
             PlayerPieces.Clear();
-            var p1 = players.ElementAt(0);
-            var p2 = players.ElementAt(1);
+            var playerList = players.ToList();
+            var p1 = playerList.FirstOrDefault(p => PlayerPieces.TryGetValue(p, out var pc) && (pc.Value == RedCheckerPiece.Red.Value || pc.Value == RedKingPiece.RedKing.Value)) ?? playerList[0];
+            var p2 = playerList.FirstOrDefault(p => !ReferenceEquals(p, p1) && PlayerPieces.TryGetValue(p, out var pc) && (pc.Value == BlackCheckerPiece.Black.Value || pc.Value == BlackKingPiece.BlackKing.Value))
+                ?? playerList.FirstOrDefault(p => !ReferenceEquals(p, p1))
+                ?? playerList[1];
             PlayerPieces.Add(p1, RedCheckerPiece.Red);
             PlayerPieces.Add(p2, BlackCheckerPiece.Black);
 
@@ -112,8 +115,9 @@ namespace BoardGame.Library.Implementations.Checkers
 
             if (IsBreakthrough)
             {
-                // Black ("B") on top 2 rows moving downward (+Y)
-                for (int y = 0; y < 2 && y < board.Height; y++)
+                int rows = Math.Min(2, board.Height / 2);
+                // Black ("B") on top rows moving downward (+Y)
+                for (int y = 0; y < rows; y++)
                 {
                     for (int x = 0; x < board.Width; x++)
                     {
@@ -121,8 +125,8 @@ namespace BoardGame.Library.Implementations.Checkers
                     }
                 }
 
-                // Red ("R") on bottom 2 rows moving upward (-Y)
-                for (int y = Math.Max(0, board.Height - 2); y < board.Height; y++)
+                // Red ("R") on bottom rows moving upward (-Y)
+                for (int y = Math.Max(rows, board.Height - rows); y < board.Height; y++)
                 {
                     for (int x = 0; x < board.Width; x++)
                     {
@@ -132,8 +136,9 @@ namespace BoardGame.Library.Implementations.Checkers
                 return;
             }
 
-            // Black starts on the top 3 rows and moves downward (+Y)
-            for (int y = 0; y < 3 && y < board.Height; y++)
+            int startRows = Math.Min(3, board.Height / 2);
+            // Black starts on the top rows and moves downward (+Y)
+            for (int y = 0; y < startRows; y++)
             {
                 for (int x = 0; x < board.Width; x++)
                 {
@@ -144,8 +149,8 @@ namespace BoardGame.Library.Implementations.Checkers
                 }
             }
 
-            // Red starts on the bottom 3 rows and moves upward (-Y)
-            for (int y = Math.Max(0, board.Height - 3); y < board.Height; y++)
+            // Red starts on the bottom rows and moves upward (-Y)
+            for (int y = Math.Max(startRows, board.Height - startRows); y < board.Height; y++)
             {
                 for (int x = 0; x < board.Width; x++)
                 {
@@ -637,8 +642,11 @@ namespace BoardGame.Library.Implementations.Checkers
             if (board == null) throw new ArgumentNullException(nameof(board));
             ValidatePlayers(players);
 
-            var p1 = players.ElementAt(0);
-            var p2 = players.ElementAt(1);
+            var playerList = players.ToList();
+            var p1 = playerList.FirstOrDefault(p => PlayerPieces.TryGetValue(p, out var pc) && (pc.Value == RedCheckerPiece.Red.Value || pc.Value == RedKingPiece.RedKing.Value)) ?? playerList[0];
+            var p2 = playerList.FirstOrDefault(p => !ReferenceEquals(p, p1) && PlayerPieces.TryGetValue(p, out var pc) && (pc.Value == BlackCheckerPiece.Black.Value || pc.Value == BlackKingPiece.BlackKing.Value))
+                ?? playerList.FirstOrDefault(p => !ReferenceEquals(p, p1))
+                ?? playerList[1];
 
             int redPieces = 0;
             int blackPieces = 0;
@@ -727,7 +735,7 @@ namespace BoardGame.Library.Implementations.Checkers
                 }
             }
 
-            if (MovesWithoutCaptureOrPromotion >= DrawMoveLimit)
+            if (!IsBreakthrough && MovesWithoutCaptureOrPromotion >= DrawMoveLimit)
             {
                 if (redMaterial > blackMaterial) return IsGiveaway ? new[] { p2 } : new[] { p1 };
                 if (blackMaterial > redMaterial) return IsGiveaway ? new[] { p1 } : new[] { p2 };

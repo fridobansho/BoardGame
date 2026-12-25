@@ -51,6 +51,7 @@ export default {
     supportsDaily: false,
     supportsSolo: false,
     supportsHeadToHead: true,
+    isScoredGame: true,
     defaultWidth: 20,
     defaultHeight: 10,
     aliases: [],
@@ -65,19 +66,30 @@ export default {
     },
     initializeBoard(s) {
       s.customState = { fleets: [placeFleet(), placeFleet()], hits: [0, 0] };
+      const showP1Fleet = s.mode === 'vs-ai';
       for (let y = 0; y < 10; y++) {
         for (let x = 0; x < 10; x++) {
-          s.grid[y][x] = '~';
+          s.grid[y][x] = fmtCell(s.customState.fleets[0][y * 10 + x], showP1Fleet);
           s.grid[y][10 + x] = '~';
         }
       }
     },
     validateSpecialMove(s, playerIndex, req, playerName) {
+      if (s.customState.hits[0] >= TOTAL_SHIP_CELLS || s.customState.hits[1] >= TOTAL_SHIP_CELLS) {
+        return { valid: false, error: 'Game is already over.' };
+      }
       if (req.x < 0 || req.x >= 10 || req.y < 0 || req.y >= 10) return { valid: false, error: 'Out of bounds.' };
       const opp = 1 - playerIndex;
       const v = s.customState.fleets[opp][req.y * 10 + req.x];
       if (v !== 0 && v !== 1) return { valid: false, error: 'Already fired there.' };
-      return { valid: true, move: { type: 'loc', x: req.x, y: req.y } };
+      const willHit = v === 1;
+      return {
+        valid: true,
+        move: { type: 'loc', x: req.x, y: req.y },
+        actualX: req.x,
+        actualY: req.y,
+        moveText: `${playerName} fired at (${req.x + 1}, ${req.y + 1}) — ${willHit ? 'HIT!' : 'Miss'}`
+      };
     },
     applyPreparedMove(s, playerIndex, move) {
       const opp = 1 - playerIndex;
@@ -85,11 +97,12 @@ export default {
       const hit = s.customState.fleets[opp][idx] === 1;
       s.customState.fleets[opp][idx] = hit ? 3 : 2;
       if (hit) s.customState.hits[playerIndex]++;
-      s.player1GamePoints = s.customState.hits[0] * 10;
-      s.player2GamePoints = s.customState.hits[1] * 10;
+      s.p1GamePoints = s.customState.hits[0] * 10;
+      s.p2GamePoints = s.customState.hits[1] * 10;
+      const showP1Fleet = s.mode === 'vs-ai';
       for (let y = 0; y < 10; y++) {
         for (let x = 0; x < 10; x++) {
-          s.grid[y][x] = fmtCell(s.customState.fleets[0][y * 10 + x], false);
+          s.grid[y][x] = fmtCell(s.customState.fleets[0][y * 10 + x], showP1Fleet);
           s.grid[y][10 + x] = fmtCell(s.customState.fleets[1][y * 10 + x], false);
         }
       }
@@ -126,7 +139,8 @@ export default {
       panel.className = 'bs-panel';
       const isTarget = canPlay && side !== pIdx;
       const title = document.createElement('div');
-      title.innerHTML = `<strong>${side === 0 ? session.player1Name : session.player2Name}'s Waters</strong>${isTarget ? ' 🎯' : ''}`;
+      const ownerName = ctx.escapeHtml(side === 0 ? session.player1Name : session.player2Name);
+      title.innerHTML = `<strong>${ownerName}'s Waters</strong>${isTarget ? ' 🎯' : ''}`;
       panel.appendChild(title);
 
       const grid = document.createElement('div');

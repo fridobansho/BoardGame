@@ -63,6 +63,7 @@ export default {
     supportsSolo: true,
     supportsHeadToHead: false,
     supportsAiVsAi: false,
+    isScoredGame: true,
     defaultWidth: 8,
     defaultHeight: 1,
     aliases: [],
@@ -101,17 +102,17 @@ export default {
         if (cards.length !== 1 || req.toY < 0 || req.toY >= 4 || st.freeCells[req.toY]) {
           return { valid: false, error: 'Free cell occupied.' };
         }
-        return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: 1, toY: req.toY } };
+        return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: 1, toY: req.toY }, actualX: 1, actualY: req.toY, moveText: `${playerName} moved card to free cell` };
       }
       if (req.toX === 2) {
         if (cards.length !== 1) return { valid: false, error: 'Single card only.' };
         const fIdx = (req.toY != null && req.toY >= 0 && req.toY < 4) ? req.toY : parseCard(cards[0]).suitIndex;
         if (!canMoveToFoundation(st, cards[0], fIdx)) return { valid: false, error: 'Cannot place on foundation.' };
-        return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: 2, toY: fIdx } };
+        return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: 2, toY: fIdx }, actualX: 2, actualY: fIdx, moveText: `${playerName} moved card to foundation` };
       }
       if (req.toX >= 3 && req.toX <= 10 && req.toX !== req.x) {
         if (!canMoveToTableau(st, cards, req.toX - 3)) return { valid: false, error: 'Invalid FreeCell move.' };
-        return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: req.toX, toY: 0 } };
+        return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: req.toX, toY: 0 }, actualX: req.toX, actualY: 0, moveText: `${playerName} moved card(s) to column ${req.toX - 2}` };
       }
       return { valid: false, error: 'Invalid destination.' };
     },
@@ -129,7 +130,7 @@ export default {
       else if (move.toX === 2) { st.foundations[move.toY].push(cards[0]); st.score += 10; }
       else st.tableau[move.toX - 3].push(...cards);
 
-      s.player1GamePoints = st.score;
+      s.p1GamePoints = st.score;
       for (let x = 0; x < 8; x++) s.grid[0][x] = st.tableau[x][st.tableau[x].length - 1] || ' ';
     },
     getWinners(s) {

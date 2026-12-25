@@ -73,14 +73,16 @@ if [ ! -d "$TARGET_DIR/.git" ]; then
     fi
 else
     echo ">> Existing repository found at $TARGET_DIR. Updating..."
-    git -C "$TARGET_DIR" fetch --prune origin
+    if ! git -C "$TARGET_DIR" fetch --prune origin; then
+        echo "Warning: Could not fetch from origin (offline or no remote). Continuing with local checkout." >&2
+    fi
     if [ -n "$BRANCH" ]; then
         git -C "$TARGET_DIR" checkout "$BRANCH"
         git -C "$TARGET_DIR" pull --ff-only origin "$BRANCH"
     else
         CURRENT_BRANCH="$(git -C "$TARGET_DIR" rev-parse --abbrev-ref HEAD)"
         if [ "$CURRENT_BRANCH" != "HEAD" ]; then
-            git -C "$TARGET_DIR" pull --ff-only origin "$CURRENT_BRANCH" || true
+            git -C "$TARGET_DIR" pull --ff-only origin "$CURRENT_BRANCH" || echo "Warning: Could not pull origin/$CURRENT_BRANCH." >&2
         fi
     fi
 fi
@@ -105,12 +107,12 @@ echo ">> Building solution..."
 echo ">> Running unit test suite..."
 "$DOTNET_BIN" test "$SLN_PATH" --configuration Release --no-build --logger "console;verbosity=detailed"
 
-# 5. Optional publish
+# 5. Optional publish (Release build already triggers AutoPublishRelease; --no-build avoids rebuilding)
 if [ "$PUBLISH" = true ]; then
     WEB_CSPROJ="$(dirname "$SLN_PATH")/BoardGame.Web/BoardGame.Web.csproj"
     PUBLISH_DIR="$(cd "$(dirname "$SLN_PATH")/.." && pwd)/publish"
     echo ">> Publishing BoardGame.Web to $PUBLISH_DIR..."
-    "$DOTNET_BIN" publish "$WEB_CSPROJ" --configuration Release --output "$PUBLISH_DIR"
+    "$DOTNET_BIN" publish "$WEB_CSPROJ" --configuration Release --no-build --output "$PUBLISH_DIR"
 fi
 
 echo "=========================================================="

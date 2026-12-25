@@ -1,5 +1,5 @@
 <Project>
-  <Target Name="StageAddonPack" AfterTargets="Build" Condition="'$(AddonPackId)' != ''">
+  <Target Name="StageAddonPack" AfterTargets="Build" Condition="'$(AddonPackId)' != '' and '$(Configuration)' == 'Release'">
     <PropertyGroup>
       <AddonStageDir>$(MSBuildThisFileDirectory)..\..\addons\$(AddonPackId)\</AddonStageDir>
     </PropertyGroup>

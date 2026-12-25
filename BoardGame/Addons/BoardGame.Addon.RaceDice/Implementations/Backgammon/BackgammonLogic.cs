@@ -30,6 +30,8 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
         private IPlayer[] _players = Array.Empty<IPlayer>();
         private int _currentTurnPlayerIndex;
         private string _lastMoveMessage = string.Empty;
+        private int _lastMoveX = -1;
+        private int _lastMoveY = -1;
 
         public BackgammonLogic(int? seed = null)
         {
@@ -136,8 +138,10 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
         }
 
         public IReadOnlyList<IMove> GetLegalMoves(IBoard board, IPlayer player)
+            => GetLegalMovesForPlayerIndex(GetPlayerIndex(player));
+
+        internal IReadOnlyList<IMove> GetLegalMovesForPlayerIndex(int pIdx)
         {
-            int pIdx = GetPlayerIndex(player);
             if (_off[0] >= 15 || _off[1] >= 15) return Array.Empty<IMove>();
 
             var moves = new List<IMove>();
@@ -278,6 +282,9 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
                 _lastMoveMessage = $"{player.Name} moved {fromLabel} → Pt {pm.ToX + 1} (die {usedDie})" + (hit ? " — Hit!" : "");
             }
 
+            _lastMoveX = pm.ToX;
+            _lastMoveY = pm.ToY;
+
             // If no more legal moves remain for remaining dice, clear them so turn advances
             if (_remainingDice.Count > 0 && GetLegalMoves(board, player).Count == 0)
             {
@@ -318,15 +325,34 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
             }
 
             int nextIdx = GetPlayerIndex(nextPlayer);
+            int activeIdx = GetPlayerIndex(activePlayer);
             RollDiceForTurn(nextIdx);
-            // If next player is completely blocked on the bar, keep rolling/passing until someone can move or stay
-            turnMessage = $"{nextPlayer.Name} rolled {_dice[0]} & {_dice[1]}.";
+            int blockedD0 = _dice[0];
+            int blockedD1 = _dice[1];
+            turnMessage = $"{nextPlayer.Name} rolled {blockedD0} & {blockedD1}.";
             if (GetLegalMoves(board, nextPlayer).Count == 0)
             {
+                // Bounded alternating retries prevent deadlock when both players are blocked on the bar
+                for (int retry = 0; retry < 20; retry++)
+                {
+                    _remainingDice.Clear();
+                    RollDiceForTurn(activeIdx);
+                    if (GetLegalMoves(board, activePlayer).Count > 0)
+                    {
+                        turnMessage = $"{nextPlayer.Name} rolled {blockedD0} & {blockedD1} (blocked — {activePlayer.Name} rolls {_dice[0]} & {_dice[1]}).";
+                        return true;
+                    }
+                    _remainingDice.Clear();
+                    RollDiceForTurn(nextIdx);
+                    if (GetLegalMoves(board, nextPlayer).Count > 0)
+                    {
+                        turnMessage = $"{nextPlayer.Name} rolled {_dice[0]} & {_dice[1]} after both players were blocked.";
+                        return false;
+                    }
+                }
                 _remainingDice.Clear();
-                RollDiceForTurn(GetPlayerIndex(activePlayer));
-                turnMessage = $"{nextPlayer.Name} rolled {_dice[0]} & {_dice[1]} (no legal moves — turn returns to {activePlayer.Name}).";
-                return true;
+                turnMessage = $"{nextPlayer.Name} rolled {blockedD0} & {blockedD1} (no legal moves).";
+                return false;
             }
 
             return false;
@@ -341,7 +367,7 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
         }
 
         public string GetLastMoveText(IPlayer player) => _lastMoveMessage;
-        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => (null, null);
+        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => _lastMoveX >= -1 ? (_lastMoveX, _lastMoveY) : (null, null);
 
         public GameViewState GetViewState(IBoard board, IReadOnlyList<IPlayer> players, int currentTurnIndex, int? viewerPlayerIndex)
         {

@@ -38,6 +38,7 @@ function getReachableDestinations(grid, fromX, fromY, isFast) {
   const queue = [[fromX, fromY]];
   while (queue.length > 0) {
     const [cx, cy] = queue.shift();
+    const isOccupied = (x, y) => !(x === fromX && y === fromY) && grid[y][x] !== ' ';
     for (const [dq, dr] of DIRS) {
       if (!isFast) {
         const mx = cx + dq;
@@ -46,7 +47,7 @@ function getReachableDestinations(grid, fromX, fromY, isFast) {
         const jy = cy + dr * 2;
         const key = `${jx},${jy}`;
         if (inBounds(grid, jx, jy) && isStarCell(mx, my) && isStarCell(jx, jy)
-          && grid[my][mx] !== ' ' && grid[jy][jx] === ' ' && !visited.has(key)) {
+          && isOccupied(mx, my) && !isOccupied(jx, jy) && !visited.has(key)) {
           visited.add(key);
           dests.add(key);
           queue.push([jx, jy]);
@@ -57,12 +58,12 @@ function getReachableDestinations(grid, fromX, fromY, isFast) {
           const mx = cx + dq * dist;
           const my = cy + dr * dist;
           if (!inBounds(grid, mx, my) || !isStarCell(mx, my)) break;
-          if (grid[my][mx] !== ' ') {
+          if (isOccupied(mx, my)) {
             let clearAfter = true;
             for (let k = 1; k < dist; k++) {
               const tx = mx + dq * k;
               const ty = my + dr * k;
-              if (!inBounds(grid, tx, ty) || !isStarCell(tx, ty) || grid[ty][tx] !== ' ') {
+              if (!inBounds(grid, tx, ty) || !isStarCell(tx, ty) || isOccupied(tx, ty)) {
                 clearAfter = false;
                 break;
               }
@@ -70,7 +71,7 @@ function getReachableDestinations(grid, fromX, fromY, isFast) {
             const jx = cx + dq * dist * 2;
             const jy = cy + dr * dist * 2;
             const key = `${jx},${jy}`;
-            if (clearAfter && inBounds(grid, jx, jy) && isStarCell(jx, jy) && grid[jy][jx] === ' ' && !visited.has(key)) {
+            if (clearAfter && inBounds(grid, jx, jy) && isStarCell(jx, jy) && !isOccupied(jx, jy) && !visited.has(key)) {
               visited.add(key);
               dests.add(key);
               queue.push([jx, jy]);
@@ -151,7 +152,7 @@ export default {
         }
       }
     },
-    validateSpecialMove(s, playerIndex, req) {
+    validateSpecialMove(s, playerIndex, req, playerName) {
       if (req.toX == null || req.toY == null) return { valid: false, error: 'Select a marble and a destination.' };
       const piece = playerIndex === 0 ? 'B' : 'W';
       const isFast = s.variant === 'fast';
@@ -161,7 +162,13 @@ export default {
       }
       const reach = getReachableDestinations(s.grid, req.x, req.y, isFast);
       if (!reach.has(`${req.toX},${req.toY}`)) return { valid: false, error: 'Destination is not reachable.' };
-      return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: req.toX, toY: req.toY } };
+      return {
+        valid: true,
+        move: { type: 'piece', fromX: req.x, fromY: req.y, toX: req.toX, toY: req.toY },
+        actualX: req.toX,
+        actualY: req.toY,
+        moveText: `${playerName} moved (${req.x},${req.y})→(${req.toX},${req.toY})`
+      };
     },
     applyPreparedMove(s, playerIndex, move) {
       const piece = playerIndex === 0 ? 'B' : 'W';
@@ -181,18 +188,26 @@ export default {
       if (p2Won) return [1];
       return [];
     },
-    getSmartMove(s, playerIndex) {
+    selectAiMove(s, playerIndex, isSmart = true) {
       const piece = playerIndex === 0 ? 'B' : 'W';
       const isBlack = playerIndex === 0;
       const moves = getAllLegalMoves(s.grid, piece, s.variant === 'fast');
       if (moves.length === 0) return null;
+      if (!isSmart) {
+        const pick = moves[Math.floor(Math.random() * moves.length)];
+        return { type: 'piece', fromX: pick.fromX, fromY: pick.fromY, toX: pick.toX, toY: pick.toY };
+      }
       let best = moves[0];
       let bestScore = -Infinity;
       for (const m of moves) {
         const sc = evaluateMove(m, isBlack);
         if (sc > bestScore) { bestScore = sc; best = m; }
       }
-      return { x: best.fromX, y: best.fromY, toX: best.toX, toY: best.toY };
+      return { type: 'piece', fromX: best.fromX, fromY: best.fromY, toX: best.toX, toY: best.toY };
+    },
+    getSmartMove(s, playerIndex) {
+      const m = this.selectAiMove(s, playerIndex, true);
+      return m ? { x: m.fromX, y: m.fromY, toX: m.toX, toY: m.toY } : null;
     },
     getHint(s, playerIndex, stance) {
       const m = this.getSmartMove(s, playerIndex);

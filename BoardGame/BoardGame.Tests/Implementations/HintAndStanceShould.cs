@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using BoardGame.Library.Enumerations;
 using BoardGame.Library.Implementations;
+using BoardGame.Library.Interfaces;
 using BoardGame.Web.Services;
 using NUnit.Framework;
 using Shouldly;
@@ -21,7 +22,7 @@ public class HintAndStanceShould
     public void ProvideHintsForAllRegisteredGames()
     {
         var plugins = GamePluginRegistry.Default.GetAllPlugins().ToList();
-        plugins.Count.ShouldBeGreaterThanOrEqualTo(21);
+        plugins.Count.ShouldBe(24);
 
         foreach (var plugin in plugins)
         {
@@ -34,6 +35,50 @@ public class HintAndStanceShould
             hint.Reason.ShouldNotBeNullOrWhiteSpace();
             session.HintsUsed.ShouldBeTrue();
             session.HintCount.ShouldBe(1);
+
+            // Verify hint move legality against the session's active game logic
+            var activePlayer = session.Players[session.CurrentTurnIndex];
+            if (hint.IsPass)
+            {
+                if (session.GameLogic is IMoveGameLogic mgl && plugin.GameType != "klondike" && plugin.GameType != "spider")
+                {
+                    // Skip WordMove.Pass/Location(-1,0) check only if non-Location pass isn't applicable
+                    if (plugin.GameType != "scrabble")
+                        mgl.IsValidMove(session.Board, activePlayer, new Location(hint.X!.Value, hint.Y!.Value)).ShouldBeTrue($"Invalid pass hint for {plugin.GameType}");
+                }
+            }
+            else if (hint.Placements is { Count: > 0 })
+            {
+                var wm = new BoardGame.Library.Implementations.WordMove(
+                    hint.Placements.Select(p => new BoardGame.Library.Implementations.TilePlacement(p.X, p.Y, p.Letter[0])));
+                ((BoardGame.Library.Interfaces.IMoveGameLogic)session.GameLogic).IsValidMove(session.Board, activePlayer, wm)
+                    .ShouldBeTrue($"Invalid placement hint for {plugin.GameType}");
+            }
+            else if (hint.Digit.HasValue)
+            {
+                ((BoardGame.Library.Interfaces.IMoveGameLogic)session.GameLogic).IsValidMove(session.Board, activePlayer,
+                    new BoardGame.Library.Implementations.SudokuMove(hint.X!.Value, hint.Y!.Value, hint.Digit.Value))
+                    .ShouldBeTrue($"Invalid digit hint for {plugin.GameType}");
+            }
+            else if (hint.ToX.HasValue && hint.ToY.HasValue)
+            {
+                ((BoardGame.Library.Interfaces.IMoveGameLogic)session.GameLogic).IsValidMove(session.Board, activePlayer,
+                    new BoardGame.Library.Implementations.PieceMove(hint.X!.Value, hint.Y!.Value, hint.ToX.Value, hint.ToY.Value))
+                    .ShouldBeTrue($"Invalid piece move hint for {plugin.GameType}");
+            }
+            else if (plugin.GameType != "minesweeper" && plugin.GameType != "wordle")
+            {
+                if (session.GameLogic is BoardGame.Library.Interfaces.IMoveGameLogic mgl)
+                    mgl.IsValidMove(session.Board, activePlayer, new BoardGame.Library.Implementations.Location(hint.X!.Value, hint.Y!.Value))
+                        .ShouldBeTrue($"Invalid location hint ({hint.X},{hint.Y}) for {plugin.GameType}");
+            }
+
+            // Also verify P2 hint directly via plugin on head-to-head games
+            if (!plugin.IsSoloOnlyPuzzle && session.Players.Count >= 2)
+            {
+                var p2Hint = plugin.GetHint(session.Board, session.GameLogic, session.Players[1], AiStance.Passive);
+                p2Hint.ShouldNotBeNull($"Expected P2 hint for {plugin.GameType}");
+            }
         }
     }
 

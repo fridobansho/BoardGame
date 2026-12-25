@@ -131,8 +131,9 @@ export default {
     supportsSolo: true,
     supportsHeadToHead: false,
     supportsAiVsAi: false,
+    isScoredGame: true,
     defaultWidth: 12,
-    defaultHeight: 8,
+    defaultHeight: 12,
     aliases: [],
     variants: [
       { id: 'turtle', icon: '🐢', label: 'Classic Turtle (144)', desc: 'Traditional 5-layer 144-tile Mahjong Solitaire pyramid.' },
@@ -151,15 +152,17 @@ export default {
       const faces = buildFacePairs(positions.length);
       const rng = s.mode === 'daily' ? createSeededRng(getDailySeedInt(new Date(), layout === 'mini' ? 211 : 212)) : Math.random;
 
-      for (let i = faces.length - 1; i > 0; i--) {
+      const pairs = [];
+      for (let i = 0; i + 1 < faces.length; i += 2) pairs.push([faces[i], faces[i + 1]]);
+      for (let i = pairs.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
-        [faces[i], faces[j]] = [faces[j], faces[i]];
+        [pairs[i], pairs[j]] = [pairs[j], pairs[i]];
       }
 
       const tiles = positions.map((p, id) => ({ id, hx: p.hx, hy: p.hy, z: p.z, face: '', removed: false }));
       const remaining = [...tiles];
       let pairIdx = 0;
-      while (remaining.length >= 2) {
+      while (remaining.length >= 2 && pairIdx < pairs.length) {
         let free = remaining.filter(t => isFreeInSet(t, remaining));
         if (free.length < 2) free = remaining;
         const aIdx = Math.floor(rng() * free.length);
@@ -167,15 +170,15 @@ export default {
         let bIdx = Math.floor(rng() * (free.length - 1));
         if (bIdx >= aIdx) bIdx++;
         const t2 = free[bIdx];
-        t1.face = faces[pairIdx * 2];
-        t2.face = faces[pairIdx * 2 + 1];
+        t1.face = pairs[pairIdx][0];
+        t2.face = pairs[pairIdx][1];
         pairIdx++;
         remaining.splice(remaining.indexOf(t1), 1);
         remaining.splice(remaining.indexOf(t2), 1);
       }
 
       s.customState = { tiles, score: 0, shuffles: 0, layout };
-      s.player1GamePoints = 0;
+      s.p1GamePoints = 0;
       for (let y = 0; y < s.height; y++) {
         for (let x = 0; x < s.width; x++) {
           const idx = y * s.width + x;
@@ -183,12 +186,12 @@ export default {
         }
       }
     },
-    validateSpecialMove(s, _playerIndex, req) {
+    validateSpecialMove(s, _playerIndex, req, playerName = 'Player') {
       const st = s.customState;
       const active = st.tiles.filter(t => !t.removed);
       if (req.toX == null) {
         if (active.length < 2) return { valid: false, error: 'No tiles left to shuffle.' };
-        return { valid: true, move: { type: 'loc', x: 0, y: 0 } };
+        return { valid: true, move: { type: 'loc', x: 0, y: 0 }, actualX: 0, actualY: 0, moveText: `${playerName} shuffled remaining tiles` };
       }
       const id1 = req.x;
       const id2 = req.toX;
@@ -203,7 +206,7 @@ export default {
       if (!facesMatch(t1.face, t2.face)) {
         return { valid: false, error: 'Tiles do not match.' };
       }
-      return { valid: true, move: { type: 'piece', fromX: id1, fromY: 0, toX: id2, toY: 0 } };
+      return { valid: true, move: { type: 'piece', fromX: id1, fromY: 0, toX: id2, toY: 0 }, actualX: id2, actualY: 0, moveText: `${playerName} matched ${t1.face}` };
     },
     applyPreparedMove(s, _playerIndex, move) {
       const st = s.customState;
@@ -222,7 +225,7 @@ export default {
         st.tiles[move.toX].removed = true;
         st.score += 20;
       }
-      s.player1GamePoints = st.score;
+      s.p1GamePoints = st.score;
       for (let y = 0; y < s.height; y++) {
         for (let x = 0; x < s.width; x++) {
           const idx = y * s.width + x;

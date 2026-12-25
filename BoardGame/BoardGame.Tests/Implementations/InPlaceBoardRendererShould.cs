@@ -186,5 +186,29 @@ namespace BoardGame.Tests.Implementations
             sut.InAlternateScreen.ShouldBeFalse();
             sw.ToString().ShouldBeEmpty();
         }
+
+        [Test]
+        public void ResetLineCountOnExitAlternateScreenAndClearBelowWhenHeightShrinks()
+        {
+            var inner = new Mock<IBoardRenderer>();
+            var board = new Board(3, 3);
+            inner.SetupSequence(m => m.RenderToString(board))
+                .Returns("L1\nL2\nL3\nL4")
+                .Returns("L1\nL2");
+
+            var sw = new StringWriter();
+            var sut = new InPlaceBoardRenderer(inner.Object, sw, () => false, useAlternateScreen: false);
+            sut.Render(board);
+            sut.Render(board);
+            sw.ToString().ShouldContain("\x1b[J");
+
+            // ExitAlternateScreen resets line count so next render does not emit move-up
+            sut.EnterAlternateScreen();
+            sut.ExitAlternateScreen();
+            sw.GetStringBuilder().Clear();
+            inner.Setup(m => m.RenderToString(board)).Returns("L1\nL2");
+            sut.Render(board);
+            sw.ToString().ShouldNotContain("\x1b[2F");
+        }
     }
 }

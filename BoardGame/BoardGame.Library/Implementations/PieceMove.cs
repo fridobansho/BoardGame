@@ -25,7 +25,7 @@ namespace BoardGame.Library.Implementations
             if (path != null)
             {
                 var list = path.Where(p => p != null).Select(p => (ILocation)new Location(p.X, p.Y)).ToList();
-                Path = list.Count > 0 ? list : new ILocation[] { new Location(fromX, fromY), new Location(toX, toY) };
+                Path = list.Count >= 2 ? list : new ILocation[] { new Location(fromX, fromY), new Location(toX, toY) };
             }
             else
             {

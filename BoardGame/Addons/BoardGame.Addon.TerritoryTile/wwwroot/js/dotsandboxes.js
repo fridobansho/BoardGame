@@ -20,6 +20,7 @@ export default {
     supportsDaily: false,
     supportsSolo: false,
     supportsHeadToHead: true,
+    isScoredGame: true,
     defaultWidth: 7,
     defaultHeight: 7,
     aliases: ['dots'],
@@ -64,8 +65,8 @@ export default {
           }
         }
       }
-      s.player1GamePoints = s.customState.scores[0];
-      s.player2GamePoints = s.customState.scores[1];
+      s.p1GamePoints = s.customState.scores[0];
+      s.p2GamePoints = s.customState.scores[1];
       let anyLeft = false;
       for (let y = 0; y < s.height; y++)
         for (let x = 0; x < s.width; x++)

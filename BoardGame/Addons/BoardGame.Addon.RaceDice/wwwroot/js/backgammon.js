@@ -202,12 +202,33 @@ export default {
           st.remainingDice = d1 === d2 ? [d1, d1, d1, d1] : [d1, d2];
           st.turnIdx = nextIdx;
           if (getLegalBgMoves(st, nextIdx).length === 0) {
-            const r1 = randInt(6) + 1;
-            const r2 = randInt(6) + 1;
-            st.dice = [r1, r2];
-            st.remainingDice = r1 === r2 ? [r1, r1, r1, r1] : [r1, r2];
-            st.turnIdx = playerIndex;
-            keepTurn = true;
+            let resolved = false;
+            for (let retry = 0; retry < 20; retry++) {
+              const r1 = randInt(6) + 1;
+              const r2 = randInt(6) + 1;
+              st.dice = [r1, r2];
+              st.remainingDice = r1 === r2 ? [r1, r1, r1, r1] : [r1, r2];
+              st.turnIdx = playerIndex;
+              if (getLegalBgMoves(st, playerIndex).length > 0) {
+                keepTurn = true;
+                resolved = true;
+                break;
+              }
+              const n1 = randInt(6) + 1;
+              const n2 = randInt(6) + 1;
+              st.dice = [n1, n2];
+              st.remainingDice = n1 === n2 ? [n1, n1, n1, n1] : [n1, n2];
+              st.turnIdx = nextIdx;
+              if (getLegalBgMoves(st, nextIdx).length > 0) {
+                keepTurn = false;
+                resolved = true;
+                break;
+              }
+            }
+            if (!resolved) {
+              st.remainingDice = [];
+              keepTurn = false;
+            }
           }
         }
       }

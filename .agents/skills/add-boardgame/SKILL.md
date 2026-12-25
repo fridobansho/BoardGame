@@ -12,7 +12,7 @@ description: >-
    - Implement `IMoveGameLogic` (supporting `Location`, `PieceMove`, `WordMove`, or `SudokuMove`).
    - If supporting both `PieceMove` and `Location`, always check `move is PieceMove` **before** `move is Location` (`PieceMove` inherits `Location`).
    - Implement optional capability interfaces as needed: `IScoredGameLogic`, `ICustomStateGameLogic`, `ITurnFlowGameLogic` (extra turns/passes), `ILegalMoveProvider`, `IGameViewStateProvider` (racks/redacted state), and `IPostMoveInfoProvider` (post-move text/coords for stochastic/dice games).
-2. Add a `<GameName>Plugin : GamePluginBase` and register it in `GamePluginRegistry.CreateDefaultRegistry()` (`BoardGame/BoardGame.Library/Implementations/GamePluginRegistry.cs`). `GameSession` and `GameFactory` resolve plugins automatically—do not add per-game `switch` branches in `GameSession.cs`.
+2. Add a `<GameName>Plugin : GamePluginBase` and register it in `GamePluginRegistry.CreateCoreRegistry()` (`BoardGame/BoardGame.Library/Implementations/GamePluginRegistry.cs`) for core games, or inside an addon pack under `BoardGame/Addons/`. `GameSession` and `GameFactory` resolve plugins automatically—do not add per-game `switch` branches in `GameSession.cs`.
 
 ## 2. Frontend Plugin & UI (`BoardGame.Web/wwwroot`)
 1. Create `BoardGame/BoardGame.Web/wwwroot/js/games/<id>.js` exporting `{ meta, engine, render }`, and register it in `BUILTIN_PLUGINS` in `BoardGame/BoardGame.Web/wwwroot/js/game-registry.js`:
@@ -25,7 +25,7 @@ description: >-
 ## 3. Verification
 1. Add unit/session tests in `BoardGame/BoardGame.Tests/Implementations/<GameName>/`, add a `TestCase` in `GameComplianceShould.cs`, and update the built-in plugin count in `GamePluginRegistryShould.cs` and `BoardGame/BoardGame.Tests/js/client-modules.test.mjs`.
 2. Run:
-   - `/home/linuxbrew/.linuxbrew/bin/node -c BoardGame/BoardGame.Web/wwwroot/js/app.js`
-   - `PATH="/home/linuxbrew/.linuxbrew/bin:$PATH" node BoardGame/BoardGame.Tests/verify-offline-engine.mjs && PATH="/home/linuxbrew/.linuxbrew/bin:$PATH" node --test BoardGame/BoardGame.Tests/js/*.test.mjs`
-   - `export PATH="/var/home/david/.dotnet:/home/linuxbrew/.linuxbrew/bin:$PATH" && dotnet build BoardGame/BoardGame.sln --configuration Release --no-restore && dotnet test BoardGame/BoardGame.sln --configuration Release --no-build`
+   - `node -c BoardGame/BoardGame.Web/wwwroot/js/app.js`
+   - `node BoardGame/BoardGame.Tests/verify-offline-engine.mjs && node --test BoardGame/BoardGame.Tests/js/*.test.mjs`
+   - `export PATH="$HOME/.dotnet:$PATH" && dotnet build BoardGame/BoardGame.sln --configuration Release --no-restore && dotnet test BoardGame/BoardGame.sln --configuration Release --no-build`
 3. Restart `boardgame-web.service` if C# library/DTOs changed, and smoke-test `POST http://localhost:5000/api/session/new` + `/move`.

@@ -24,12 +24,28 @@ export const TROPHIES = [
   { id: 'seer', icon: '🔮', name: 'Crowd Oracle', desc: 'Cast a prediction vote as a spectator' }
 ];
 
+function cloneDefaultStats() {
+  return {
+    ...DEFAULT_STATS,
+    gameWins: { ...DEFAULT_STATS.gameWins },
+    unlockedTrophies: [...DEFAULT_STATS.unlockedTrophies]
+  };
+}
+
 export function getStats() {
   try {
     const raw = localStorage.getItem('bg_stats');
-    if (raw) return { ...DEFAULT_STATS, ...JSON.parse(raw) };
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        ...cloneDefaultStats(),
+        ...parsed,
+        gameWins: { ...DEFAULT_STATS.gameWins, ...(parsed.gameWins || {}) },
+        unlockedTrophies: Array.isArray(parsed.unlockedTrophies) ? [...parsed.unlockedTrophies] : []
+      };
+    }
   } catch (e) { }
-  return { ...DEFAULT_STATS };
+  return cloneDefaultStats();
 }
 
 export function saveStats(stats) {

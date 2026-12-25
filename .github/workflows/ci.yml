@@ -16,8 +16,12 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Restore & Build
         run: dotnet build BoardGame/BoardGame.sln --configuration Release
+      - name: Check Staged Addon Drift
+        run: git diff --exit-code addons/
       - name: Test
         run: dotnet test BoardGame/BoardGame.sln --configuration Release --no-build --verbosity normal
+      - name: Console TUI Smoke Test
+        run: dotnet run --project BoardGame/BoardGame/BoardGame.csproj --configuration Release --no-build -- --stream --game tictactoe --delay 0
       - name: Pack Library
         run: dotnet pack BoardGame/BoardGame.Library/BoardGame.Library.csproj --configuration Release --no-build
 
@@ -28,9 +32,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Validate Shell Scripts
+        run: for f in *.sh; do bash -n "$f"; done
       - name: Offline Engine Verification
         run: node BoardGame/BoardGame.Tests/verify-offline-engine.mjs
       - name: JS Unit Tests
         run: node --test BoardGame/BoardGame.Tests/js/*.test.mjs
       - name: Build Offline Static Bundle
         run: ./build-offline-web.sh
+
+  android-jvm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Run WebAssetHelperTest
+        run: |
+          mkdir -p /tmp/bg-android-test
+          javac --release 11 -d /tmp/bg-android-test \
+            BoardGame.Android/app/src/main/java/com/boardgame/app/WebAssetHelper.java \
+            BoardGame.Android/app/src/test/java/com/boardgame/app/WebAssetHelperTest.java
+          java -cp /tmp/bg-android-test com.boardgame.app.WebAssetHelperTest

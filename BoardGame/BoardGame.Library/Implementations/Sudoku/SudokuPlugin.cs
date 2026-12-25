@@ -29,18 +29,19 @@ namespace BoardGame.Library.Implementations.Sudoku
 
         public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
         {
+            string variant = options.Variant is "easy_puzzle" or "hard_puzzle" ? options.Variant : "standard";
             var board = new Board(SudokuLogic.DefaultSize, SudokuLogic.DefaultSize);
             bool isDaily = options.Mode == "daily";
-            int emptyCount = options.Variant switch
+            int emptyCount = variant switch
             {
                 "easy_puzzle" => 28,
                 "hard_puzzle" => 50,
                 _ => isDaily ? 40 : (options.AiDifficulty == "easy" ? 32 : 42)
             };
             IGameLogic logic = isDaily
-                ? SudokuLogic.CreateDaily()
+                ? SudokuLogic.CreateDaily(utcDate: null, emptyCells: emptyCount)
                 : new SudokuLogic(seed: null, emptyCells: emptyCount);
-            return (options.Variant, board, logic);
+            return (variant, board, logic);
         }
 
         public override string GetInvalidMoveMessage(string variant) =>
@@ -96,33 +97,41 @@ namespace BoardGame.Library.Implementations.Sudoku
                     if (SudokuLogic.GetDigitAt(board, x, y) != 0) continue;
 
                     int solDigit = sudoku.GetSolutionAt(x, y);
-                    if (solDigit < 1 || solDigit > 9) continue;
+                    int validCount = 0;
+                    int onlyValidDigit = 0;
+                    int firstValidDigit = 0;
+
+                    for (int d = 1; d <= 9; d++)
+                    {
+                        if (sudoku.IsValidMove(board, player, new SudokuMove(x, y, d)))
+                        {
+                            validCount++;
+                            if (firstValidDigit == 0) firstValidDigit = d;
+                            onlyValidDigit = d;
+                        }
+                    }
+
+                    if (validCount == 0) continue;
+
+                    int preferredDigit = (solDigit >= 1 && solDigit <= 9 && sudoku.IsValidMove(board, player, new SudokuMove(x, y, solDigit)))
+                        ? solDigit
+                        : firstValidDigit;
 
                     if (fallbackX < 0)
                     {
                         fallbackX = x;
                         fallbackY = y;
-                        fallbackDigit = solDigit;
+                        fallbackDigit = preferredDigit;
                     }
 
-                    // Check if this cell is a naked single (only 1 candidate digit fits)
-                    int candidates = 0;
-                    for (int d = 1; d <= 9; d++)
-                    {
-                        if (sudoku.IsValidMove(board, player, new SudokuMove(x, y, d)))
-                        {
-                            candidates++;
-                        }
-                    }
-
-                    if (candidates == 1)
+                    if (validCount == 1)
                     {
                         return new GameHintResult(
                             X: x,
                             Y: y,
-                            Digit: solDigit,
+                            Digit: onlyValidDigit,
                             HintType: "solve",
-                            Reason: $"Naked single: only {solDigit} fits at ({x}, {y}).",
+                            Reason: $"Naked single: only {onlyValidDigit} fits at ({x}, {y}).",
                             Stance: stance);
                     }
                 }

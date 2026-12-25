@@ -5,7 +5,7 @@ namespace BoardGame.Library.Implementations.Othello
     using System.Collections.Generic;
     using System.Linq;
 
-    public class OthelloLogic : IMoveGameLogic, ITurnFlowGameLogic
+    public class OthelloLogic : IMoveGameLogic, ITurnFlowGameLogic, ILegalMoveProvider
     {
         private static readonly (int dx, int dy)[] Directions =
         {
@@ -108,7 +108,7 @@ namespace BoardGame.Library.Implementations.Othello
 
         public bool IsValidMove(IBoard board, ILocation location)
         {
-            if (board == null || location == null || !board.CheckBounds(location.X, location.Y))
+            if (board == null || location == null || location is PieceMove || location is SudokuMove || location is WordMove || !board.CheckBounds(location.X, location.Y))
             {
                 return false;
             }
@@ -125,12 +125,12 @@ namespace BoardGame.Library.Implementations.Othello
 
         public bool IsValidMove(IBoard board, IPlayer player, IMove move)
         {
-            return move is ILocation loc && IsValidMove(board, player, loc);
+            return move is ILocation loc && move is not PieceMove && move is not SudokuMove && move is not WordMove && IsValidMove(board, player, loc);
         }
 
         public bool IsValidMove(IBoard board, IPlayer player, ILocation location)
         {
-            if (board == null || player == null || location == null || !board.CheckBounds(location.X, location.Y))
+            if (board == null || player == null || location == null || location is PieceMove || location is SudokuMove || location is WordMove || !board.CheckBounds(location.X, location.Y))
             {
                 return false;
             }
@@ -165,7 +165,7 @@ namespace BoardGame.Library.Implementations.Othello
 
         public bool ApplyMove(IBoard board, IPlayer player, IMove move)
         {
-            return move is ILocation loc && ApplyMove(board, player, loc);
+            return move is ILocation loc && move is not PieceMove && move is not SudokuMove && move is not WordMove && ApplyMove(board, player, loc);
         }
 
         public bool ApplyMove(IBoard board, IPlayer player, ILocation location)
@@ -197,6 +197,7 @@ namespace BoardGame.Library.Implementations.Othello
 
         public IEnumerable<IPlayer> GetWinners(IBoard board, IEnumerable<IPlayer> players)
         {
+            if (board == null) throw new ArgumentNullException(nameof(board));
             ValidatePlayers(players);
             var p1 = players.ElementAt(0);
             var p2 = players.ElementAt(1);
@@ -251,6 +252,10 @@ namespace BoardGame.Library.Implementations.Othello
                         if (sawOpp) return true;
                         break;
                     }
+                    else
+                    {
+                        break;
+                    }
                     x += dx;
                     y += dy;
                 }
@@ -286,6 +291,10 @@ namespace BoardGame.Library.Implementations.Othello
                         allFlips.AddRange(line);
                         break;
                     }
+                    else
+                    {
+                        break;
+                    }
 
                     x += dx;
                     y += dy;
@@ -293,6 +302,28 @@ namespace BoardGame.Library.Implementations.Othello
             }
 
             return allFlips;
+        }
+
+        public IReadOnlyList<IMove> GetLegalMoves(IBoard board, IPlayer player)
+        {
+            if (board == null) throw new ArgumentNullException(nameof(board));
+            var moves = new List<IMove>();
+            if (player == null || !PlayerPieces.TryGetValue(player, out var myPiece))
+            {
+                return moves;
+            }
+            for (int x = 0; x < board.Width; x++)
+            {
+                for (int y = 0; y < board.Height; y++)
+                {
+                    var piece = board.PieceAt(x, y);
+                    if (piece != null && piece.Value == BlankPiece.BlankValue && HasAnyFlip(board, x, y, myPiece.Value))
+                    {
+                        moves.Add(new Location(x, y));
+                    }
+                }
+            }
+            return moves;
         }
 
         public bool ShouldKeepTurn(IBoard board, IPlayer activePlayer, IPlayer nextPlayer, out string turnMessage)

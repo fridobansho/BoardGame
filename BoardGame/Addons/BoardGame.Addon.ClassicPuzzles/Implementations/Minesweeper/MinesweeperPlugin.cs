@@ -45,17 +45,19 @@ namespace BoardGame.Library.Implementations.Minesweeper
 
         public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
         {
+            string variant = options.Variant is "easy_puzzle" or "hard_puzzle" ? options.Variant : "standard";
             int width = options.CustomWidth is >= 6 and <= 12 ? options.CustomWidth.Value : MinesweeperLogic.DefaultSize;
             int height = options.CustomHeight is >= 6 and <= 12 ? options.CustomHeight.Value : width;
             int defaultMines = width <= 6 ? 5 : (width >= 12 ? 22 : MinesweeperLogic.DefaultMines);
-            int mines = options.Variant == "hard_puzzle"
+            int mines = variant == "hard_puzzle"
                 ? (int)Math.Round(defaultMines * 1.5)
-                : (options.Variant == "easy_puzzle" ? Math.Max(3, defaultMines / 2) : defaultMines);
+                : (variant == "easy_puzzle" ? Math.Max(3, defaultMines / 2) : defaultMines);
             var board = new Board(width, height);
+            int salt = width * 10000 + height * 100 + mines;
             var logic = options.Mode == "daily"
-                ? new MinesweeperLogic(MinesweeperLogic.GetDailySeed(), mines)
+                ? new MinesweeperLogic(MinesweeperLogic.GetDailySeed(null, salt), mines)
                 : new MinesweeperLogic(null, mines);
-            return (options.Variant, board, logic);
+            return (variant, board, logic);
         }
 
         public override bool TryParseMove(
@@ -107,6 +109,8 @@ namespace BoardGame.Library.Implementations.Minesweeper
         public override GameHintResult GetHint(IBoard board, IGameLogic gameLogic, IPlayer player, AiStance stance = AiStance.Neutral)
         {
             if (board == null) return null;
+            var ms = gameLogic as MinesweeperLogic;
+            if (ms != null && (ms.IsExploded || ms.IsWon)) return null;
 
             bool anyRevealed = false;
             int bestGuessX = -1, bestGuessY = -1;
@@ -140,6 +144,16 @@ namespace BoardGame.Library.Implementations.Minesweeper
                         {
                             if (flagged == clue)
                             {
+                                // Guard against a misplaced user flag causing a mine to be suggested as safe
+                                if (ms != null && ms.IsMineAt(hidden[0].X, hidden[0].Y))
+                                {
+                                    return new GameHintResult(
+                                        X: x,
+                                        Y: y,
+                                        HintType: "warning",
+                                        Reason: $"Check your flags around ({x}, {y}) — at least one flag appears misplaced.",
+                                        Stance: stance);
+                                }
                                 return new GameHintResult(
                                     X: hidden[0].X,
                                     Y: hidden[0].Y,

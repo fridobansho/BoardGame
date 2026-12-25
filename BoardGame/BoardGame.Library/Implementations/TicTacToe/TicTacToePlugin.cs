@@ -46,19 +46,41 @@ namespace BoardGame.Library.Implementations.TicTacToe
 
         public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
         {
-            int defaultSize = (options.Variant == "gomoku" || options.Variant == "exact5") ? 15 : 3;
+            string variant = options.Variant is "gomoku" or "exact5" or "misere" ? options.Variant : "standard";
+            int defaultSize = (variant == "gomoku" || variant == "exact5") ? 15 : 3;
             int size = options.CustomWidth is >= 3 and <= 19 ? options.CustomWidth.Value : defaultSize;
             var board = new Board(size, size);
             var logic = new TicTacToeLogic
             {
-                TargetLength = ((options.Variant == "gomoku" || options.Variant == "exact5") && size >= 5) ? 5 : 0,
-                ExactTargetOnly = options.Variant == "exact5",
-                IsMisere = options.Variant == "misere"
+                TargetLength = ((variant == "gomoku" || variant == "exact5") && size >= 5) ? 5 : 0,
+                ExactTargetOnly = variant == "exact5",
+                IsMisere = variant == "misere"
             };
-            return (options.Variant, board, logic);
+            return (variant, board, logic);
         }
 
-        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) => new MinimaxPlayer(name);
+        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic)
+        {
+            var ai = new MinimaxPlayer(name);
+            if (gameLogic is TicTacToeLogic ttt)
+            {
+                ai.TargetLength = ttt.TargetLength;
+                ai.ExactTargetOnly = ttt.ExactTargetOnly;
+                ai.IsMisere = ttt.IsMisere;
+            }
+            return ai;
+        }
+
+        protected override IPlayer CreateHintAiPlayer(IGameLogic gameLogic, IPlayer player, Enumerations.AiStance stance)
+        {
+            var ai = (MinimaxPlayer)CreateSmartAiPlayer(player?.Name ?? "Hint", gameLogic);
+            ai.Stance = stance;
+            if (gameLogic is TicTacToeLogic ttt && player != null && ttt.PlayerPieces.TryGetValue(player, out var piece))
+            {
+                ai.AssignedPiece = piece;
+            }
+            return ai;
+        }
 
         public override string NormalizeLegacyPieceValue(string rawGameType, string value)
         {

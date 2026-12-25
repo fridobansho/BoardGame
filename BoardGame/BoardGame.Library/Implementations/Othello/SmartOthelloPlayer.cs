@@ -21,7 +21,6 @@ namespace BoardGame.Library.Implementations.Othello
             { 100, -25, 10,  5,  5, 10, -25, 100 }
         };
 
-        private readonly Random _random = new Random();
         private readonly string _symbol;
 
         internal string AssignedSymbol { get; set; }
@@ -31,12 +30,13 @@ namespace BoardGame.Library.Implementations.Othello
 
         public SmartOthelloPlayer(string name = "Othello Bot (Smart)", string symbol = null)
         {
-            Name = name;
+            Name = name ?? throw new ArgumentNullException(nameof(name));
             _symbol = symbol;
         }
 
         public ILocation GetMove(IBoard board)
         {
+            if (board == null) return null;
             var mySymbol = _symbol ?? AssignedSymbol ?? OthelloLogic.InferSymbol(board);
             var oppSymbol = mySymbol == BlackPiece.Black.Value ? WhitePiece.White.Value : BlackPiece.Black.Value;
 
@@ -82,7 +82,8 @@ namespace BoardGame.Library.Implementations.Othello
                     if (diff < 0) return -(AlphaBetaSearcher.WinScore - ply) + diff;
                     return AlphaBetaSearcher.GetDrawScore(Stance);
                 },
-                (b, _) => EvaluateOthello(b, mySymbol, oppSymbol, FewerDiscsWins, Stance));
+                (b, _) => EvaluateOthello(b, mySymbol, oppSymbol, FewerDiscsWins, Stance),
+                allowPass: true);
 
             return bestMove ?? legalMoves[0];
         }
@@ -146,7 +147,8 @@ namespace BoardGame.Library.Implementations.Othello
                     string v = board.PieceAt(x, y)?.Value ?? BlankPiece.BlankValue;
                     if (v == BlankPiece.BlankValue) continue;
                     int w = (board.Width == 8 && board.Height == 8) ? Weights[y, x] : 1;
-                    int val = w * 10 + 1;
+                    // Shift weights to be strictly non-negative so CombineStanceHeuristic preserves stance direction
+                    int val = (w + 51) * 10 + 1;
                     if (v == mySymbol) myScore += val;
                     else if (v == oppSymbol) oppScore += val;
                 }

@@ -28,6 +28,8 @@ namespace BoardGame.Addon.Deduction.Implementations.Battleship
         private readonly int _totalShipCells = ShipLengths.Sum();
         private readonly Random _rng;
         private string _lastMoveMessage = string.Empty;
+        private int _lastMoveX = -1;
+        private int _lastMoveY = -1;
         private IPlayer[] _players = Array.Empty<IPlayer>();
 
         public BattleshipLogic(int? seed = null)
@@ -70,6 +72,7 @@ namespace BoardGame.Addon.Deduction.Implementations.Battleship
         {
             foreach (int len in ShipLengths)
             {
+                bool placed = false;
                 for (int attempt = 0; attempt < 200; attempt++)
                 {
                     bool horiz = _rng.Next(2) == 0;
@@ -89,7 +92,40 @@ namespace BoardGame.Addon.Deduction.Implementations.Battleship
                         int cy = horiz ? y : y + i;
                         grid[cy * GridSize + cx] = 1;
                     }
+                    placed = true;
                     break;
+                }
+
+                // Deterministic scan fallback so every ship is guaranteed to be placed
+                if (!placed)
+                {
+                    for (int y = 0; y < GridSize && !placed; y++)
+                    {
+                        for (int x = 0; x < GridSize && !placed; x++)
+                        {
+                            foreach (bool horiz in new[] { true, false })
+                            {
+                                if (horiz && x + len > GridSize) continue;
+                                if (!horiz && y + len > GridSize) continue;
+                                bool ok = true;
+                                for (int i = 0; i < len; i++)
+                                {
+                                    int cx = horiz ? x + i : x;
+                                    int cy = horiz ? y : y + i;
+                                    if (grid[cy * GridSize + cx] != 0) { ok = false; break; }
+                                }
+                                if (!ok) continue;
+                                for (int i = 0; i < len; i++)
+                                {
+                                    int cx = horiz ? x + i : x;
+                                    int cy = horiz ? y : y + i;
+                                    grid[cy * GridSize + cx] = 1;
+                                }
+                                placed = true;
+                                break;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -125,7 +161,8 @@ namespace BoardGame.Addon.Deduction.Implementations.Battleship
 
         public bool IsValidMove(IBoard board, IPlayer player, IMove move)
         {
-            if (move is not Location loc) return false;
+            if (_hitsScored[0] >= _totalShipCells || _hitsScored[1] >= _totalShipCells) return false;
+            if (move is not Location loc || move is PieceMove || move is SudokuMove || move is WordMove) return false;
             if (loc.X < 0 || loc.X >= GridSize || loc.Y < 0 || loc.Y >= GridSize) return false;
             int opp = 1 - GetPlayerIndex(player);
             int v = _fleets[opp][loc.Y * GridSize + loc.X];
@@ -147,6 +184,8 @@ namespace BoardGame.Addon.Deduction.Implementations.Battleship
             _fleets[opp][idx] = hit ? 3 : 2;
             if (hit) _hitsScored[pIdx]++;
 
+            _lastMoveX = loc.X;
+            _lastMoveY = loc.Y;
             _lastMoveMessage = $"{player.Name} fired at ({loc.X + 1}, {loc.Y + 1}) — {(hit ? "HIT!" : "Miss")}";
             SyncBoardGrid(board);
             return true;
@@ -163,7 +202,7 @@ namespace BoardGame.Addon.Deduction.Implementations.Battleship
         public int GetScore(IPlayer player) => _hitsScored[GetPlayerIndex(player)] * 10;
         public void SetScore(IPlayer player, int score) => _hitsScored[GetPlayerIndex(player)] = score / 10;
         public string GetLastMoveText(IPlayer player) => _lastMoveMessage;
-        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => (null, null);
+        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => _lastMoveX >= 0 ? (_lastMoveX, _lastMoveY) : (null, null);
 
         public GameViewState GetViewState(IBoard board, IReadOnlyList<IPlayer> players, int currentTurnIndex, int? viewerPlayerIndex)
         {

@@ -30,6 +30,7 @@ namespace BoardGame.Addon.ClassicPuzzles.Implementations.Mahjong
     {
         private readonly List<MahjongTile> _tiles = new();
         private readonly int? _seed;
+        private Random _rng = new();
         private int _score;
         private int _shuffles;
         private string _lastMoveMessage = string.Empty;
@@ -70,17 +71,17 @@ namespace BoardGame.Addon.ClassicPuzzles.Implementations.Mahjong
             _lastMoveMessage = string.Empty;
 
             var positions = Layout == "mini" ? BuildMiniPositions() : BuildTurtlePositions();
-            var faces = BuildFacePairs(Layout == "mini" ? 72 : 144);
-            var rng = _seed.HasValue ? new Random(_seed.Value) : new Random();
+            var facePairs = BuildMatchedFacePairs(Layout == "mini" ? 72 : 144);
+            _rng = _seed.HasValue ? new Random(_seed.Value) : new Random();
 
-            // Shuffle faces
-            for (int i = faces.Count - 1; i > 0; i--)
+            // Shuffle matching PAIRS (not individual faces) so reverse-pair assignment stays solvable
+            for (int i = facePairs.Count - 1; i > 0; i--)
             {
-                int j = rng.Next(i + 1);
-                (faces[i], faces[j]) = (faces[j], faces[i]);
+                int j = _rng.Next(i + 1);
+                (facePairs[i], facePairs[j]) = (facePairs[j], facePairs[i]);
             }
 
-            // Build tiles and assign faces in reverse-free-pair order for solvability
+            // Build tiles and assign matched face pairs in reverse-free-pair order for solvability
             for (int i = 0; i < positions.Count; i++)
             {
                 var (hx, hy, z) = positions[i];
@@ -89,22 +90,21 @@ namespace BoardGame.Addon.ClassicPuzzles.Implementations.Mahjong
 
             var remaining = new List<MahjongTile>(_tiles);
             int pairIdx = 0;
-            while (remaining.Count >= 2)
+            while (remaining.Count >= 2 && pairIdx < facePairs.Count)
             {
                 var free = remaining.Where(t => IsFreeInSet(t, remaining)).ToList();
                 if (free.Count < 2)
                 {
-                    // Fallback: pick any two remaining if geometry ever bottlenecks
                     free = remaining;
                 }
-                int aIdx = rng.Next(free.Count);
+                int aIdx = _rng.Next(free.Count);
                 var t1 = free[aIdx];
-                int bIdx = rng.Next(free.Count - 1);
+                int bIdx = _rng.Next(free.Count - 1);
                 if (bIdx >= aIdx) bIdx++;
                 var t2 = free[bIdx];
 
-                t1.Face = faces[pairIdx * 2];
-                t2.Face = faces[pairIdx * 2 + 1];
+                t1.Face = facePairs[pairIdx].First;
+                t2.Face = facePairs[pairIdx].Second;
                 pairIdx++;
 
                 remaining.Remove(t1);
@@ -186,15 +186,18 @@ namespace BoardGame.Addon.ClassicPuzzles.Implementations.Mahjong
             {
                 var active = _tiles.Where(t => !t.Removed).ToList();
                 var faces = active.Select(t => t.Face).ToList();
-                var rng = new Random();
-                for (int i = faces.Count - 1; i > 0; i--)
+                for (int attempt = 0; attempt < 25; attempt++)
                 {
-                    int j = rng.Next(i + 1);
-                    (faces[i], faces[j]) = (faces[j], faces[i]);
-                }
-                for (int i = 0; i < active.Count; i++)
-                {
-                    active[i].Face = faces[i];
+                    for (int i = faces.Count - 1; i > 0; i--)
+                    {
+                        int j = _rng.Next(i + 1);
+                        (faces[i], faces[j]) = (faces[j], faces[i]);
+                    }
+                    for (int i = 0; i < active.Count; i++)
+                    {
+                        active[i].Face = faces[i];
+                    }
+                    if (HasFreeMatchingPair()) break;
                 }
                 _shuffles++;
                 _score = Math.Max(0, _score - 20);
@@ -331,6 +334,30 @@ namespace BoardGame.Addon.ClassicPuzzles.Implementations.Mahjong
             // Layer 4: Apex (1 tile)
             pos.Add((13, 7, 4));
             return pos;
+        }
+
+        private bool HasFreeMatchingPair()
+        {
+            var free = _tiles.Where(t => !t.Removed && IsTileFree(t.Id)).ToList();
+            for (int i = 0; i < free.Count; i++)
+            {
+                for (int j = i + 1; j < free.Count; j++)
+                {
+                    if (FacesMatch(free[i].Face, free[j].Face)) return true;
+                }
+            }
+            return false;
+        }
+
+        private static List<(string First, string Second)> BuildMatchedFacePairs(int count)
+        {
+            var raw = BuildFacePairs(count);
+            var pairs = new List<(string, string)>(raw.Count / 2);
+            for (int i = 0; i + 1 < raw.Count; i += 2)
+            {
+                pairs.Add((raw[i], raw[i + 1]));
+            }
+            return pairs;
         }
 
         private static List<string> BuildFacePairs(int count)

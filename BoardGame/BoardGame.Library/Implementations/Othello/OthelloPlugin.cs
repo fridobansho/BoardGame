@@ -34,12 +34,32 @@ namespace BoardGame.Library.Implementations.Othello
 
         public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
         {
-            return (options.Variant, new Board(8, 8), new OthelloLogic
+            string variant = options.Variant == "reversed" ? "reversed" : "standard";
+            return (variant, new Board(8, 8), new OthelloLogic
             {
-                FewerDiscsWins = options.Variant == "reversed"
+                FewerDiscsWins = variant == "reversed"
             });
         }
 
-        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) => new SmartOthelloPlayer(name);
+        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic)
+        {
+            var ai = new SmartOthelloPlayer(name);
+            if (gameLogic is OthelloLogic ol)
+            {
+                ai.FewerDiscsWins = ol.FewerDiscsWins;
+            }
+            return ai;
+        }
+
+        protected override IPlayer CreateHintAiPlayer(IGameLogic gameLogic, IPlayer player, Enumerations.AiStance stance)
+        {
+            var ai = (SmartOthelloPlayer)CreateSmartAiPlayer(player?.Name ?? "Hint", gameLogic);
+            ai.Stance = stance;
+            if (gameLogic is OthelloLogic ol && player != null && ol.PlayerPieces.TryGetValue(player, out var piece))
+            {
+                ai.AssignedSymbol = piece.Value;
+            }
+            return ai;
+        }
     }
 }

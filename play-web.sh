@@ -5,8 +5,6 @@ set -euo pipefail
 if ! command -v dotnet >/dev/null 2>&1; then
     if [ -x "$HOME/.dotnet/dotnet" ]; then
         export PATH="$HOME/.dotnet:$PATH"
-    elif [ -x "/var/home/david/.dotnet/dotnet" ]; then
-        export PATH="/var/home/david/.dotnet:$PATH"
     elif [ -x "/home/linuxbrew/.linuxbrew/bin/dotnet" ]; then
         export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
     fi
@@ -22,6 +20,8 @@ export DOTNET_SYSTEM_NET_DISABLEIPV6=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_PATH="$SCRIPT_DIR/BoardGame/BoardGame.Web/BoardGame.Web.csproj"
 PORT="${PORT:-5000}"
+HTTPS_PORT="${HTTPS_PORT:-5001}"
+CERT_PATH="$SCRIPT_DIR/certs/boardgame.pfx"
 
 WATCH_MODE=1
 
@@ -37,6 +37,10 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --port|-p)
+            if [[ $# -lt 2 ]] || [[ -z "${2:-}" ]]; then
+                echo "Error: --port requires a port number." >&2
+                exit 1
+            fi
             PORT="$2"
             shift 2
             ;;
@@ -45,6 +49,14 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if [ -f "$CERT_PATH" ]; then
+    export ASPNETCORE_Kestrel__Certificates__Default__Path="$CERT_PATH"
+    export ASPNETCORE_Kestrel__Certificates__Default__Password="${BOARDGAME_CERT_PASSWORD:-boardgame}"
+    URLS="http://0.0.0.0:${PORT};https://0.0.0.0:${HTTPS_PORT}"
+else
+    URLS="http://0.0.0.0:${PORT}"
+fi
 
 # Detect primary LAN IP address
 LAN_IP=""
@@ -61,14 +73,16 @@ echo " 🎲 BoardGame Mobile-Friendly Local Web Server"
 echo "=========================================================="
 echo ""
 echo "  💻 Local:   http://localhost:${PORT}"
+if [ -f "$CERT_PATH" ]; then
+    echo "  🔒 HTTPS:   https://localhost:${HTTPS_PORT}"
+fi
 if [ "$LAN_IP" != "127.0.0.1" ]; then
     echo "  📱 Mobile:  http://${LAN_IP}:${PORT}"
 fi
 echo ""
-echo "  Games available:"
-echo "    • 🔴 Connect Four (Pass & Play, vs AI, or Wi-Fi Room)"
-echo "    • ❌ Tic-Tac-Toe (Pass & Play, vs Unbeatable Minimax, or Wi-Fi Room)"
-echo "    • 🍫 Chomp (Pass & Play, vs Game-Theory Solver, or Wi-Fi Room)"
+echo "  24 games available (5 core + 19 across 6 addon packs):"
+echo "    • Strategy, Puzzles, Card Games, Deduction, Race & Dice, Territory & Tile"
+echo "    • Pass & Play, vs AI, Solo/Daily Puzzles, and Wi-Fi Rooms"
 echo ""
 echo "  To play on your phone:"
 echo "    1. Connect your phone to the same local Wi-Fi."
@@ -83,10 +97,10 @@ if [ "$WATCH_MODE" -eq 1 ]; then
     echo "     (Pass --no-watch to run standard single-build server)"
     echo "=========================================================="
     echo ""
-    exec dotnet watch --project "$PROJECT_PATH" run --no-restore --urls "http://0.0.0.0:${PORT}" "$@"
+    exec dotnet watch --project "$PROJECT_PATH" run --no-restore --urls "$URLS" "$@"
 else
     echo "  Standard mode active (no watch)."
     echo "=========================================================="
     echo ""
-    exec dotnet run --project "$PROJECT_PATH" --no-restore --urls "http://0.0.0.0:${PORT}" "$@"
+    exec dotnet run --project "$PROJECT_PATH" --no-restore --urls "$URLS" "$@"
 fi

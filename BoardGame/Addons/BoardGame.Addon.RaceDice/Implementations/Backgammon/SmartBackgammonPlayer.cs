@@ -10,6 +10,7 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
     public sealed class SmartBackgammonPlayer : IStanceAwarePlayer
     {
         public AiStance Stance { get; set; } = AiStance.Neutral;
+        internal int PlayerIndexOverride { get; set; } = -1;
         private readonly BackgammonLogic _logic;
 
         public SmartBackgammonPlayer(string name, BackgammonLogic logic = null)
@@ -20,15 +21,18 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
 
         public string Name { get; }
 
-        public ILocation GetMove(IBoard board) => _logic != null ? GetMove(board, _logic) : new PieceMove(0, 0, 0, 0);
+        public ILocation GetMove(IBoard board) => _logic != null ? GetMove(board, _logic) : new Location(-1, -1);
 
         public ILocation GetMove(IBoard board, BackgammonLogic logic)
         {
-            var legal = logic.GetLegalMoves(board, this);
-            if (legal.Count == 0) return new PieceMove(0, 0, 0, 0);
-
-            bool isP1 = logic.PlayerPieces.TryGetValue(this, out var p) && p.Value == "W";
+            bool isP1 = PlayerIndexOverride >= 0
+                ? PlayerIndexOverride == 0
+                : (logic.PlayerPieces.TryGetValue(this, out var p) && p.Value == "W");
             int sign = isP1 ? 1 : -1;
+            var legal = PlayerIndexOverride >= 0
+                ? logic.GetLegalMovesForPlayerIndex(PlayerIndexOverride)
+                : logic.GetLegalMoves(board, this);
+            if (legal.Count == 0) return new Location(-1, -1);
 
             IMove best = legal[0];
             int bestScore = int.MinValue;
@@ -55,8 +59,10 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
                     // Leaving a blot behind
                     if (pm.FromX >= 0 && logic.Points[pm.FromX] == 2 * sign)
                         score -= (Stance == AiStance.Passive || Stance == AiStance.CounterDraw) ? 28 : 12;
-                    // Advancing toward home board
-                    int adv = isP1 ? (pm.ToX - pm.FromX) : (pm.FromX - pm.ToX);
+                    // Advancing toward home board (including P2 entering from bar: FromX == -1 -> 24 - ToX)
+                    int adv = pm.FromX == -1
+                        ? (isP1 ? (pm.ToX + 1) : (24 - pm.ToX))
+                        : (isP1 ? (pm.ToX - pm.FromX) : (pm.FromX - pm.ToX));
                     score += Stance == AiStance.Aggressive ? adv * 2 : adv;
                 }
 
@@ -67,7 +73,7 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
                 }
             }
 
-            return best as ILocation ?? new PieceMove(0, 0, 0, 0);
+            return best as ILocation ?? new Location(-1, -1);
         }
     }
 }

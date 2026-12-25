@@ -35,14 +35,35 @@ namespace BoardGame.Library.Implementations.Mancala
 
         public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
         {
-            return (options.Variant, new Board(MancalaLogic.PitCountPerSide, 2), new MancalaLogic
+            string variant = options.Variant is "quick" or "misere" ? options.Variant : "standard";
+            return (variant, new Board(MancalaLogic.PitCountPerSide, 2), new MancalaLogic
             {
-                InitialStonesPerPit = options.Variant == "quick" ? 3 : 4,
-                IsMisere = options.Variant == "misere"
+                InitialStonesPerPit = variant == "quick" ? 3 : 4,
+                IsMisere = variant == "misere"
             });
         }
 
-        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) => new SmartMancalaPlayer(name);
+        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic)
+        {
+            var ai = new SmartMancalaPlayer(name);
+            if (gameLogic is MancalaLogic ml)
+            {
+                ai.IsMisere = ml.IsMisere;
+                ai.Logic = ml;
+            }
+            return ai;
+        }
+
+        protected override IPlayer CreateHintAiPlayer(IGameLogic gameLogic, IPlayer player, Enumerations.AiStance stance)
+        {
+            var ai = (SmartMancalaPlayer)CreateSmartAiPlayer(player?.Name ?? "Hint", gameLogic);
+            ai.Stance = stance;
+            if (gameLogic is MancalaLogic ml && player != null && ml.PlayerPieces.TryGetValue(player, out var piece))
+            {
+                ai.PlayerIndex = piece.Value == "P1" ? 0 : 1;
+            }
+            return ai;
+        }
 
         public override string GetInvalidMoveMessage(string variant) => "Select a non-empty pit on your own side.";
     }

@@ -305,6 +305,15 @@ export async function loadCatalogAndAddons({ serverBase = '', forceOffline = fal
       lastCatalogSource = 'offline-bundle';
       resetToBuiltInPlugins();
       availableAddons = (offlineCatalog.addons || []).map(a => ({ ...a, games: a.games || [] }));
+      availableGamesById = {};
+      for (const addon of availableAddons) {
+        if (Array.isArray(addon.games)) {
+          for (const g of addon.games) {
+            const gid = typeof g === 'string' ? g : (g && g.id);
+            if (gid) availableGamesById[String(gid).toLowerCase()] = { packId: addon.id, addon };
+          }
+        }
+      }
       for (const addon of availableAddons) {
         if (disabledSet.has(String(addon.id).toLowerCase())) continue;
         await loadAddonPackAssets(addon, { base: '', isOfflineBundle: true });

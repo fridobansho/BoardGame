@@ -176,5 +176,22 @@ namespace BoardGame.Tests.Implementations.Scrabble
                 ScrabbleDictionary.IsValidWord(word).ShouldBeTrue($"Expected {word} in ScrabbleDictionary.");
             }
         }
+
+        [Test]
+        public void RejectEmptyRackBypassAndReturnFullFormedWordHint()
+        {
+            _logic.SetRack(_p1, System.Array.Empty<char>());
+            var fakeMove = WordMove.FromWord(_board, 7, 7, true, "CAT");
+            _logic.IsValidMove(_board, _p1, fakeMove).ShouldBeFalse();
+
+            // Non-empty rack hint returns valid placement and readable word text
+            _logic.SetRack(_p1, new[] { 'C', 'A', 'T', 'S', 'E', 'R', 'D' });
+            var plugin = new ScrabblePlugin();
+            var hint = plugin.GetHint(_board, _logic, _p1);
+            hint.ShouldNotBeNull();
+            hint.Placements.ShouldNotBeNull();
+            hint.Placements!.Count.ShouldBeGreaterThanOrEqualTo(2);
+            hint.Reason.ShouldNotBeNullOrWhiteSpace();
+        }
     }
 }

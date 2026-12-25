@@ -3,6 +3,7 @@ namespace BoardGame.Web.Services;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using BoardGame.Library.Implementations;
 using BoardGame.Library.Interfaces;
 
@@ -113,6 +114,15 @@ public sealed class AddonCatalogService
 
         foreach (var candidate in candidates)
         {
+            if (Directory.Exists(candidate) &&
+                Directory.GetDirectories(candidate).Any(d => File.Exists(Path.Combine(d, "addon.manifest.json"))))
+            {
+                return Path.GetFullPath(candidate);
+            }
+        }
+
+        foreach (var candidate in candidates)
+        {
             if (Directory.Exists(candidate))
             {
                 return Path.GetFullPath(candidate);
@@ -122,6 +132,17 @@ public sealed class AddonCatalogService
         return null;
     }
 
+    private static readonly Regex ValidAddonIdRegex = new("^[a-z0-9-]+$", RegexOptions.Compiled);
+
+    private static bool IsSafeRelativePath(string? relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath)) return false;
+        if (Path.IsPathRooted(relativePath)) return false;
+        if (relativePath.Contains('\\') || relativePath.Contains('\0')) return false;
+        var segments = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length > 0 && segments.All(s => s != ".." && s != ".");
+    }
+
     public static AddonCatalogService LoadFromDirectory(
         GamePluginRegistry registry,
         string? addonsDir,
@@ -129,6 +150,7 @@ public sealed class AddonCatalogService
     {
         options ??= new AddonsOptions();
         var loaded = new List<LoadedAddonPack>();
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         if (string.IsNullOrWhiteSpace(addonsDir) || !Directory.Exists(addonsDir))
         {
@@ -153,30 +175,53 @@ public sealed class AddonCatalogService
                 continue;
             }
 
-            if (manifest == null || string.IsNullOrWhiteSpace(manifest.Id) || string.IsNullOrWhiteSpace(manifest.Assembly))
+            if (manifest == null ||
+                string.IsNullOrWhiteSpace(manifest.Id) ||
+                !ValidAddonIdRegex.IsMatch(manifest.Id) ||
+                string.IsNullOrWhiteSpace(manifest.Name) ||
+                string.IsNullOrWhiteSpace(manifest.Assembly) ||
+                !IsSafeRelativePath(manifest.Assembly))
             {
                 continue;
             }
 
+            if (!seenIds.Add(manifest.Id)) continue;
             if (disabledSet.Contains(manifest.Id)) continue;
             if (enabledSet.Count > 0 && !enabledSet.Contains(manifest.Id)) continue;
             if (enabledSet.Count == 0 && !manifest.EnabledByDefault) continue;
 
-            string asmPath = Path.Combine(packDir, manifest.Assembly);
-            if (!File.Exists(asmPath)) continue;
+            string fullPackDir = Path.GetFullPath(packDir);
+            string fullAsmPath = Path.GetFullPath(Path.Combine(fullPackDir, manifest.Assembly));
+            if (!fullAsmPath.StartsWith(fullPackDir + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            if (!File.Exists(fullAsmPath)) continue;
 
-            string fullAsmPath = Path.GetFullPath(asmPath);
-            string asmSimpleName = Path.GetFileNameWithoutExtension(fullAsmPath);
-            Assembly? asm = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => string.Equals(a.GetName().Name, asmSimpleName, StringComparison.OrdinalIgnoreCase));
+            int count;
+            try
+            {
+                string asmSimpleName = Path.GetFileNameWithoutExtension(fullAsmPath);
+                Assembly? asm = AppDomain.CurrentDomain.GetAssemblies()
+                    .FirstOrDefault(a =>
+                        string.Equals(a.GetName().Name, asmSimpleName, StringComparison.OrdinalIgnoreCase) &&
+                        (a.IsDynamic || string.IsNullOrEmpty(a.Location) || string.Equals(Path.GetFullPath(a.Location), fullAsmPath, StringComparison.Ordinal)));
 
-            asm ??= AssemblyLoadContext.Default.LoadFromAssemblyPath(fullAsmPath);
-            int count = registry.RegisterFromAssembly(asm, new GamePackMetadata(manifest.Id, manifest.Name, IsBuiltIn: false));
+                asm ??= AssemblyLoadContext.Default.LoadFromAssemblyPath(fullAsmPath);
+                count = registry.RegisterFromAssembly(asm, new GamePackMetadata(manifest.Id, manifest.Name, IsBuiltIn: false));
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[AddonLoader] Failed to load addon '{manifest.Id}': {ex.Message}");
+                continue;
+            }
 
             var scripts = (manifest.Scripts ?? new List<string>())
+                .Where(IsSafeRelativePath)
                 .Select(s => $"/addons/{manifest.Id}/{s.TrimStart('/')}")
                 .ToArray();
             var styles = (manifest.Styles ?? new List<string>())
+                .Where(IsSafeRelativePath)
                 .Select(s => $"/addons/{manifest.Id}/{s.TrimStart('/')}")
                 .ToArray();
 
@@ -185,7 +230,7 @@ public sealed class AddonCatalogService
                 manifest.Name,
                 manifest.Version ?? "1.0.0",
                 manifest.Description ?? string.Empty,
-                packDir,
+                fullPackDir,
                 scripts,
                 styles,
                 count));

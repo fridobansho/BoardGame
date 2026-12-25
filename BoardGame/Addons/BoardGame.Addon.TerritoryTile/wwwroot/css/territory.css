@@ -65,7 +65,21 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  max-width: min(96vw, 720px);
+  max-width: min(calc(96vw + var(--focus-vw-boost, 0vw)), calc(720px + var(--focus-extra-w, 0px)));
+}
+
+.dom-hud-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 0.9rem;
 }
 
 .dom-chain {

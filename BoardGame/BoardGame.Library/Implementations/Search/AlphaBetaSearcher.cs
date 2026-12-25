@@ -76,6 +76,21 @@ namespace BoardGame.Library.Implementations.Search
             Action<TState, TMove, object> undoMove,
             Func<TState, int, int?> evaluateTerminal,
             Func<TState, int, int> evaluateHeuristic)
+            => FindBestMove(state, maxDepth, stance, getMoves, applyMove, undoMove, evaluateTerminal, evaluateHeuristic, allowPass: false);
+
+        /// <summary>
+        /// Runs depth-limited alpha-beta negamax with optional forced-pass handling when a side has no moves but the position is not terminal.
+        /// </summary>
+        public static (TMove BestMove, int Score) FindBestMove<TState, TMove>(
+            TState state,
+            int maxDepth,
+            AiStance stance,
+            Func<TState, int, IReadOnlyList<TMove>> getMoves,
+            Func<TState, TMove, int, object> applyMove,
+            Action<TState, TMove, object> undoMove,
+            Func<TState, int, int?> evaluateTerminal,
+            Func<TState, int, int> evaluateHeuristic,
+            bool allowPass)
         {
             var moves = getMoves(state, 1);
             if (moves == null || moves.Count == 0)
@@ -91,7 +106,7 @@ namespace BoardGame.Library.Implementations.Search
             foreach (var move in moves)
             {
                 var undo = applyMove(state, move, 1);
-                int score = -Negamax(state, maxDepth - 1, 1, -beta, -alpha, -1, stance, getMoves, applyMove, undoMove, evaluateTerminal, evaluateHeuristic);
+                int score = -Negamax(state, maxDepth - 1, 1, -beta, -alpha, -1, stance, getMoves, applyMove, undoMove, evaluateTerminal, evaluateHeuristic, allowPass, consecutivePasses: 0);
                 undoMove(state, move, undo);
 
                 if (score > bestScore)
@@ -120,7 +135,9 @@ namespace BoardGame.Library.Implementations.Search
             Func<TState, TMove, int, object> applyMove,
             Action<TState, TMove, object> undoMove,
             Func<TState, int, int?> evaluateTerminal,
-            Func<TState, int, int> evaluateHeuristic)
+            Func<TState, int, int> evaluateHeuristic,
+            bool allowPass,
+            int consecutivePasses)
         {
             var terminal = evaluateTerminal(state, ply);
             if (terminal.HasValue)
@@ -136,6 +153,10 @@ namespace BoardGame.Library.Implementations.Search
             var moves = getMoves(state, sideToMove);
             if (moves == null || moves.Count == 0)
             {
+                if (allowPass && consecutivePasses < 1)
+                {
+                    return -Negamax(state, depth, ply + 1, -beta, -alpha, -sideToMove, stance, getMoves, applyMove, undoMove, evaluateTerminal, evaluateHeuristic, allowPass, consecutivePasses + 1);
+                }
                 return sideToMove * evaluateHeuristic(state, ply);
             }
 
@@ -143,7 +164,7 @@ namespace BoardGame.Library.Implementations.Search
             foreach (var move in moves)
             {
                 var undo = applyMove(state, move, sideToMove);
-                int val = -Negamax(state, depth - 1, ply + 1, -beta, -alpha, -sideToMove, stance, getMoves, applyMove, undoMove, evaluateTerminal, evaluateHeuristic);
+                int val = -Negamax(state, depth - 1, ply + 1, -beta, -alpha, -sideToMove, stance, getMoves, applyMove, undoMove, evaluateTerminal, evaluateHeuristic, allowPass, consecutivePasses: 0);
                 undoMove(state, move, undo);
 
                 if (val > best) best = val;

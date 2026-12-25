@@ -91,5 +91,27 @@ namespace BoardGame.Tests.Implementations
             scrabble.InitializeBoard(scrabbleBoard);
             scrabble.GetLegalMoves(scrabbleBoard, scrP1).Count.ShouldBeGreaterThan(0);
         }
+
+        [Test]
+        public void CleanStaleAliasesThrowOnEmptyRegistryAndResolvePackMetadataViaAlias()
+        {
+            var empty = new GamePluginRegistry();
+            Should.Throw<InvalidOperationException>(() => empty.Resolve("connect4", "standard", null, null));
+
+            var reg = new GamePluginRegistry();
+            var p1 = new Mock<IGamePlugin>();
+            p1.Setup(p => p.GameType).Returns("demo");
+            p1.Setup(p => p.Aliases).Returns(new[] { new GameAlias("oldalias") });
+            reg.Register(p1.Object, new GamePackMetadata("pack-a", "Pack A", false));
+            reg.TryGetPlugin("oldalias", out _).ShouldBeTrue();
+            reg.GetPackMetadata("oldalias").PackId.ShouldBe("pack-a");
+
+            var p2 = new Mock<IGamePlugin>();
+            p2.Setup(p => p.GameType).Returns("demo");
+            p2.Setup(p => p.Aliases).Returns(new[] { new GameAlias("newalias") });
+            reg.Register(p2.Object);
+            reg.TryGetPlugin("oldalias", out _).ShouldBeFalse();
+            reg.TryGetPlugin("newalias", out _).ShouldBeTrue();
+        }
     }
 }

@@ -1,3 +1,6 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
 plugins {
     id 'com.android.application'
 }
@@ -24,4 +27,101 @@ android {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
+}
+
+tasks.register('syncWebAssets') {
+    def webRoot = rootProject.file('../BoardGame/BoardGame.Web/wwwroot')
+    def addonsRoot = rootProject.file('../addons')
+    def wwwAssetsDir = file('src/main/assets/www')
+
+    inputs.dir(webRoot)
+    if (addonsRoot.exists()) {
+        inputs.dir(addonsRoot)
+    }
+    outputs.dir(wwwAssetsDir)
+
+    doLast {
+        project.delete(wwwAssetsDir)
+        project.mkdir(wwwAssetsDir)
+        project.copy {
+            from webRoot
+            into wwwAssetsDir
+        }
+
+        if (addonsRoot.exists()) {
+            def outAddonsDir = new File(wwwAssetsDir, 'addons')
+            outAddonsDir.mkdirs()
+            def slurper = new JsonSlurper()
+            def addonsList = []
+            def idPattern = ~/id\s*:\s*['"]([a-z0-9_-]+)['"]/
+
+            addonsRoot.listFiles()?.sort { it.name }?.each { packDir ->
+                def manifestFile = new File(packDir, 'addon.manifest.json')
+                if (!manifestFile.isFile()) return
+                def manifest = slurper.parse(manifestFile)
+                if (manifest.enabledByDefault == false) return
+                String pid = manifest.id
+                def packWww = new File(packDir, 'wwwroot')
+                if (packWww.isDirectory()) {
+                    project.copy {
+                        from packWww
+                        into new File(outAddonsDir, pid)
+                    }
+                }
+                def scripts = (manifest.scripts ?: []).collect { "addons/${pid}/${it.replaceAll('^/+', '')}" }
+                def styles = (manifest.styles ?: []).collect { "addons/${pid}/${it.replaceAll('^/+', '')}" }
+                def games = (manifest.scripts ?: []).collect { relScript ->
+                    def scriptFile = new File(packWww, relScript.replaceAll('^/+', ''))
+                    def fallback = relScript.tokenize('/').last().replaceFirst(/\.js$/, '')
+                    if (scriptFile.isFile()) {
+                        def m = idPattern.matcher(scriptFile.getText('UTF-8'))
+                        if (m.find()) return m.group(1)
+                    }
+                    return fallback
+                }
+                addonsList << [
+                    id         : pid,
+                    name       : manifest.name ?: pid,
+                    version    : manifest.version ?: '1.0.0',
+                    description: manifest.description ?: '',
+                    scripts    : scripts,
+                    styles     : styles,
+                    games      : games
+                ]
+            }
+            new File(outAddonsDir, 'catalog.json').setText(JsonOutput.prettyPrint(JsonOutput.toJson([addons: addonsList])), 'UTF-8')
+        }
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn 'syncWebAssets'
+}
+
+tasks.register('runWebAssetHelperTest') {
+    def mainSrc = file('src/main/java/com/boardgame/app/WebAssetHelper.java')
+    def testSrc = file('src/test/java/com/boardgame/app/WebAssetHelperTest.java')
+    def outDir = layout.buildDirectory.dir('tmp/webAssetHelperTest').get().asFile
+
+    inputs.files(mainSrc, testSrc)
+    outputs.dir(outDir)
+
+    doLast {
+        project.delete(outDir)
+        outDir.mkdirs()
+        def javaBin = new File(System.getProperty('java.home'), 'bin')
+        def javacExe = new File(javaBin, 'javac').exists() ? new File(javaBin, 'javac').absolutePath : 'javac'
+        def javaExe = new File(javaBin, 'java').exists() ? new File(javaBin, 'java').absolutePath : 'java'
+
+        project.exec {
+            commandLine javacExe, '--release', '11', '-d', outDir.absolutePath, mainSrc.absolutePath, testSrc.absolutePath
+        }
+        project.exec {
+            commandLine javaExe, '-cp', outDir.absolutePath, 'com.boardgame.app.WebAssetHelperTest'
+        }
+    }
+}
+
+tasks.named('check').configure {
+    dependsOn 'runWebAssetHelperTest'
 }

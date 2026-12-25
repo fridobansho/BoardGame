@@ -90,7 +90,7 @@ namespace BoardGame.Library.Implementations.ConnectFour
 
         public bool IsValidMove(IBoard board, ILocation location)
         {
-            if (board == null || location == null) return false;
+            if (board == null || location == null || location is PieceMove || location is SudokuMove || location is WordMove) return false;
             if (!board.CheckBounds(location.X, 0)) return false;
 
             var topPiece = board.PieceAt(location.X, 0);
@@ -127,6 +127,7 @@ namespace BoardGame.Library.Implementations.ConnectFour
 
         public IEnumerable<IPlayer> GetWinners(IBoard board, IEnumerable<IPlayer> players)
         {
+            if (board == null) throw new ArgumentNullException(nameof(board));
             ValidatePlayers(players);
             var playerList = players.ToList();
 
@@ -144,8 +145,9 @@ namespace BoardGame.Library.Implementations.ConnectFour
                     {
                         if (TicTacToe.TicTacToeLogic.HasTargetInARow(board, x, y, dx, dy, piece.Value, target, exactOnly: false))
                         {
-                            var maker = playerList.First(p => PlayerPieces[p].Value == piece.Value);
-                            var winner = IsMisere ? playerList.First(p => !ReferenceEquals(p, maker)) : maker;
+                            var maker = playerList.FirstOrDefault(p => PlayerPieces.TryGetValue(p, out var pp) && pp.Value == piece.Value);
+                            if (maker == null) continue;
+                            var winner = IsMisere ? (playerList.FirstOrDefault(p => !ReferenceEquals(p, maker)) ?? maker) : maker;
                             return new[] { winner };
                         }
                     }

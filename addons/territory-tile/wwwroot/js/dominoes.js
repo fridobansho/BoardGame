@@ -40,6 +40,7 @@ export default {
     supportsDaily: false,
     supportsSolo: false,
     supportsHeadToHead: true,
+    isScoredGame: true,
     defaultWidth: 28,
     defaultHeight: 1,
     aliases: [],
@@ -74,7 +75,7 @@ export default {
         if (hand.some(t => canPlayOnEnd(st, t, 0) || canPlayOnEnd(st, t, 1))) {
           return { valid: false, error: 'You have a playable domino!' };
         }
-        return { valid: true, move: { type: 'loc', x: -1, y: 0 } };
+        return { valid: true, move: { type: 'loc', x: -1, y: 0 }, actualX: -1, actualY: 0, moveText: `${playerName} drew / passed` };
       }
       if (req.x < 0 || req.x >= hand.length || (req.y !== 0 && req.y !== 1)) {
         return { valid: false, error: 'Invalid domino selection.' };
@@ -82,7 +83,7 @@ export default {
       if (!canPlayOnEnd(st, hand[req.x], req.y)) {
         return { valid: false, error: 'Tile pips do not match that end.' };
       }
-      return { valid: true, move: { type: 'loc', x: req.x, y: req.y } };
+      return { valid: true, move: { type: 'loc', x: req.x, y: req.y }, actualX: req.x, actualY: req.y, moveText: `${playerName} played [${hand[req.x]}]` };
     },
     applyPreparedMove(s, playerIndex, move) {
       const st = s.customState;
@@ -111,7 +112,24 @@ export default {
         st.passes = 0;
       }
       s.tileBagCount = st.boneyard.length;
+      const sumPips = h => h.reduce((acc, t) => { const [a, b] = parseTile(t); return acc + a + b; }, 0);
+      s.p1GamePoints = st.hands[0].length === 0 ? sumPips(st.hands[1]) : Math.max(0, 50 - sumPips(st.hands[0]));
+      s.p2GamePoints = st.hands[1].length === 0 ? sumPips(st.hands[0]) : Math.max(0, 50 - sumPips(st.hands[1]));
       for (let x = 0; x < 28; x++) s.grid[0][x] = st.chain[x] || ' ';
+    },
+    getViewState(s) {
+      const st = s.customState;
+      if (!st) return {};
+      return {
+        tileBagCount: st.boneyard.length,
+        extraState: {
+          chain: JSON.stringify(st.chain),
+          leftEnd: String(st.leftEnd),
+          rightEnd: String(st.rightEnd),
+          p1Count: String(st.hands[0].length),
+          p2Count: String(st.hands[1].length)
+        }
+      };
     },
     getWinners(s) {
       const st = s.customState;
@@ -158,7 +176,7 @@ export default {
     wrap.className = 'dom-wrap';
 
     const info = document.createElement('div');
-    info.className = 'bg-hud-bar';
+    info.className = 'dom-hud-bar';
     info.innerHTML = `<span>Boneyard: <strong>${session.tileBagCount ?? 0}</strong></span>` +
       (st.chain.length > 0 ? `<span>Ends: <strong>${st.leftEnd}</strong> … <strong>${st.rightEnd}</strong></span>` : '<span>Play any domino to start</span>');
     wrap.appendChild(info);

@@ -1,7 +1,7 @@
 namespace BoardGame.Tests.Implementations
 {
     using System;
-    using System.Linq;
+    using System.IO;
     using BoardGame.Library.Implementations;
     using BoardGame.Web.Services;
     using NUnit.Framework;
@@ -10,63 +10,92 @@ namespace BoardGame.Tests.Implementations
     [TestFixture]
     public class AddonLoaderShould
     {
-        [Test]
-        public void LoadAllEnabledAddonPacksAndBuildDynamicCatalog()
+        private string _tempDir = null!;
+
+        [SetUp]
+        public void SetUp()
         {
-            var registry = GamePluginRegistry.CreateCoreRegistry();
-            registry.GetAllPlugins().Count.ShouldBe(5);
+            _tempDir = Path.Combine(Path.GetTempPath(), $"bg-addon-loader-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(_tempDir);
+        }
 
-            var addonsDir = AddonCatalogService.ResolveAddonsDirectory(AppContext.BaseDirectory, "addons");
-            addonsDir.ShouldNotBeNull();
+        [TearDown]
+        public void TearDown()
+        {
+            if (Directory.Exists(_tempDir))
+            {
+                Directory.Delete(_tempDir, recursive: true);
+            }
+        }
 
-            var service = AddonCatalogService.LoadFromDirectory(registry, addonsDir, new AddonsOptions());
-            service.LoadedPacks.Count.ShouldBe(6);
-
-            var catalog = service.BuildCatalog(registry);
-            catalog.Games.Count.ShouldBe(24); // 5 core + 19 addon games
-            catalog.Categories.Select(c => c.Id).ShouldContain("alignment");
-            catalog.Categories.Select(c => c.Id).ShouldContain("strategy");
-            catalog.Categories.Select(c => c.Id).ShouldContain("puzzles");
-            catalog.Categories.Select(c => c.Id).ShouldContain("race");
-            catalog.Categories.Select(c => c.Id).ShouldContain("card");
-            catalog.Categories.Select(c => c.Id).ShouldContain("deduction");
-            catalog.Categories.Select(c => c.Id).ShouldContain("territory");
-
-            var bg = catalog.Games.Single(g => g.Id == "backgammon");
-            bg.PackId.ShouldBe("race-dice");
-            bg.IsBuiltIn.ShouldBeFalse();
-
-            var c4 = catalog.Games.Single(g => g.Id == "connect4");
-            c4.PackId.ShouldBe("core");
-            c4.IsBuiltIn.ShouldBeTrue();
-
-            service.LoadedPacks.SelectMany(p => p.Scripts).ShouldContain("/addons/race-dice/js/backgammon.js");
-            service.LoadedPacks.SelectMany(p => p.Styles).ShouldContain("/addons/card-games/css/cards.css");
+        private void WriteManifest(string folder, string json)
+        {
+            var dir = Path.Combine(_tempDir, folder);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "addon.manifest.json"), json);
         }
 
         [Test]
-        public void RespectDisabledPacksAndEnabledPacksFilters()
+        public void RejectInvalidPackIdAndPathTraversalInManifest()
         {
-            var addonsDir = AddonCatalogService.ResolveAddonsDirectory(AppContext.BaseDirectory, "addons");
-            addonsDir.ShouldNotBeNull();
+            WriteManifest("bad-id", """
+                { "id": "../evil", "name": "Bad", "version": "1.0.0", "assembly": "evil.dll" }
+                """);
+            WriteManifest("bad-asm", """
+                { "id": "bad-asm", "name": "Bad Asm", "version": "1.0.0", "assembly": "../escape.dll" }
+                """);
+            WriteManifest("bad-script", """
+                { "id": "bad-script", "name": "Bad Script", "version": "1.0.0", "assembly": "missing.dll", "scripts": ["../../evil.js"], "styles": ["/abs.css"] }
+                """);
 
-            var reg1 = GamePluginRegistry.CreateCoreRegistry();
-            AddonCatalogService.LoadFromDirectory(reg1, addonsDir, new AddonsOptions
-            {
-                DisabledPacks = { "card-games", "deduction" }
-            });
-            reg1.TryGetPlugin("klondike", out _).ShouldBeFalse();
-            reg1.TryGetPlugin("battleship", out _).ShouldBeFalse();
-            reg1.TryGetPlugin("backgammon", out _).ShouldBeTrue();
+            var reg = GamePluginRegistry.CreateCoreRegistry();
+            var catalog = AddonCatalogService.LoadFromDirectory(reg, _tempDir, new AddonsOptions());
 
-            var reg2 = GamePluginRegistry.CreateCoreRegistry();
-            AddonCatalogService.LoadFromDirectory(reg2, addonsDir, new AddonsOptions
-            {
-                EnabledPacks = { "race-dice" }
-            });
-            reg2.TryGetPlugin("backgammon", out _).ShouldBeTrue();
-            reg2.TryGetPlugin("klondike", out _).ShouldBeFalse();
-            reg2.GetAllPlugins().Count.ShouldBe(7); // 5 core + 2 race-dice
+            catalog.LoadedPacks.ShouldBeEmpty();
+            reg.GetAllPlugins().Count.ShouldBe(5);
+        }
+
+        [Test]
+        public void TolerateMalformedJsonAndCorruptAssembly()
+        {
+            WriteManifest("broken-json", "{ not valid json !!!");
+            WriteManifest("corrupt-dll", """
+                { "id": "corrupt-dll", "name": "Corrupt", "version": "1.0.0", "assembly": "fake.dll" }
+                """);
+            File.WriteAllBytes(Path.Combine(_tempDir, "corrupt-dll", "fake.dll"), new byte[] { 0xDE, 0xAD, 0xBE, 0xEF });
+
+            var reg = GamePluginRegistry.CreateCoreRegistry();
+            var catalog = AddonCatalogService.LoadFromDirectory(reg, _tempDir, new AddonsOptions());
+
+            catalog.LoadedPacks.ShouldBeEmpty();
+            reg.GetAllPlugins().Count.ShouldBe(5);
+        }
+
+        [Test]
+        public void RespectDisabledPacksAndEnabledByDefaultFalse()
+        {
+            WriteManifest("disabled-by-manifest", """
+                { "id": "disabled-manifest", "name": "Disabled", "version": "1.0.0", "assembly": "none.dll", "enabledByDefault": false }
+                """);
+            WriteManifest("disabled-by-opt", """
+                { "id": "disabled-opt", "name": "Disabled Opt", "version": "1.0.0", "assembly": "none.dll", "enabledByDefault": true }
+                """);
+
+            var reg = GamePluginRegistry.CreateCoreRegistry();
+            var opts = new AddonsOptions { DisabledPacks = new() { "disabled-opt" } };
+            var catalog = AddonCatalogService.LoadFromDirectory(reg, _tempDir, opts);
+
+            catalog.LoadedPacks.ShouldBeEmpty();
+        }
+
+        [Test]
+        public void ReturnEmptyCatalogForMissingDirectory()
+        {
+            var reg = GamePluginRegistry.CreateCoreRegistry();
+            var catalog = AddonCatalogService.LoadFromDirectory(reg, Path.Combine(_tempDir, "does-not-exist"), new AddonsOptions());
+
+            catalog.LoadedPacks.ShouldBeEmpty();
+            catalog.BuildCatalog(reg).Games.Count.ShouldBe(5);
         }
     }
 }

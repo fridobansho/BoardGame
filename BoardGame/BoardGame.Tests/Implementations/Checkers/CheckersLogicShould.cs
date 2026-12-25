@@ -237,5 +237,36 @@ namespace BoardGame.Tests.Implementations.Checkers
             logic.IsGiveaway = true;
             logic.GetWinners(board, new[] { p1, p2 }).Single().ShouldBe(p2);
         }
+
+        [Test]
+        public void SupportSmallBoardInitializeAndExemptBreakthroughFromDrawLimit()
+        {
+            var smallBoard = new Board(6, 6);
+            var logic = new CheckersLogic();
+            var p1 = new SimplePlayer("Red");
+            var p2 = new SimplePlayer("Black");
+            logic.MapPieces(new[] { p1, p2 });
+            logic.InitializeBoard(smallBoard);
+
+            int red = 0, black = 0;
+            for (int y = 0; y < 6; y++)
+                for (int x = 0; x < 6; x++)
+                {
+                    if (smallBoard.PieceAt(x, y).Value == RedCheckerPiece.Red.Value) red++;
+                    if (smallBoard.PieceAt(x, y).Value == BlackCheckerPiece.Black.Value) black++;
+                }
+            red.ShouldBe(9);
+            black.ShouldBe(9);
+
+            // Breakthrough should not prematurely draw after DrawMoveLimit quiet moves
+            var bt = new CheckersLogic { IsBreakthrough = true };
+            var btBoard = new Board(8, 8);
+            bt.MapPieces(new[] { p1, p2 });
+            bt.InitializeBoard(btBoard);
+            var state = bt.ExportCustomState(new[] { p1, p2 });
+            state["movesSinceProgress"] = (CheckersLogic.DrawMoveLimit + 50).ToString();
+            bt.ImportCustomState(new[] { p1, p2 }, state);
+            bt.GetWinners(btBoard, new[] { p1, p2 }).ShouldBeEmpty();
+        }
     }
 }

@@ -82,6 +82,7 @@ export default {
     supportsDaily: false,
     supportsSolo: false,
     supportsHeadToHead: true,
+    isScoredGame: true,
     defaultWidth: 4,
     defaultHeight: 2,
     aliases: [],
@@ -155,6 +156,9 @@ export default {
         }
       }
       syncLudoGrid(s, st);
+      const calcScore = arr => arr.filter(p => p === FINISH_PROGRESS).length * 100 + arr.filter(p => p >= 0).reduce((a, b) => a + b, 0);
+      s.p1GamePoints = calcScore(st.p1Tokens);
+      s.p2GamePoints = calcScore(st.p2Tokens);
       st._keepTurn = keepTurn;
     },
     shouldKeepTurn(s) {

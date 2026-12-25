@@ -29,6 +29,8 @@ namespace BoardGame.Addon.RaceDice.Implementations.Ludo
         private int _turnPlayerIndex;
         private bool _bonusTurn;
         private string _lastMoveMessage = string.Empty;
+        private int _lastMoveX = -1;
+        private int _lastMoveY = -1;
         private readonly Random _rng;
         private IPlayer[] _players = Array.Empty<IPlayer>();
 
@@ -121,7 +123,8 @@ namespace BoardGame.Addon.RaceDice.Implementations.Ludo
 
         public bool IsValidMove(IBoard board, IPlayer player, IMove move)
         {
-            if (move is not Location loc) return false;
+            if (IsPlayerWon(0) || IsPlayerWon(1)) return false;
+            if (move is not Location loc || move is PieceMove || move is SudokuMove || move is WordMove) return false;
             int pIdx = GetPlayerIndex(player);
             if (loc.X == -1)
             {
@@ -147,11 +150,15 @@ namespace BoardGame.Addon.RaceDice.Implementations.Ludo
 
             if (loc.X == -1)
             {
+                _lastMoveX = -1;
+                _lastMoveY = 0;
                 _lastMoveMessage = $"{player.Name} rolled {_currentRoll} (no legal move — pass)";
                 SyncBoardGrid(board);
                 return true;
             }
 
+            _lastMoveX = loc.X;
+            _lastMoveY = loc.Y;
             int tIdx = loc.X;
             int oldProg = _tokens[pIdx][tIdx];
             int newProg = oldProg == -1 ? 0 : oldProg + _currentRoll;
@@ -223,7 +230,7 @@ namespace BoardGame.Addon.RaceDice.Implementations.Ludo
         public void SetScore(IPlayer player, int score) { }
 
         public string GetLastMoveText(IPlayer player) => _lastMoveMessage;
-        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => (null, null);
+        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => _lastMoveY >= 0 ? (_lastMoveX, _lastMoveY) : (null, null);
 
         public GameViewState GetViewState(IBoard board, IReadOnlyList<IPlayer> players, int currentTurnIndex, int? viewerPlayerIndex)
         {

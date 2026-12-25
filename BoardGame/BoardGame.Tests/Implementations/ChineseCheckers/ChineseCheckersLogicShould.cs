@@ -66,5 +66,25 @@ namespace BoardGame.Tests.Implementations.ChineseCheckers
             winners.Count.ShouldBe(1);
             winners[0].ShouldBe(p1);
         }
+
+        [Test]
+        public void IgnoreOriginCellDuringBfsAndSupportFastVariant()
+        {
+            var logic = new ChineseCheckersLogic { IsFastVariant = true };
+            var board = new Board(ChineseCheckersLogic.GridSize, ChineseCheckersLogic.GridSize);
+            var ai = new SmartChineseCheckersPlayer("FastBot");
+            var p2 = new RandomAiPlayer("Bob", logic);
+            logic.MapPieces(new IPlayer[] { ai, p2 });
+            logic.InitializeBoard(board);
+
+            // Find an initial Black marble and make sure it cannot jump back onto itself
+            var moves = logic.GetLegalMoves(board, ai).Cast<PieceMove>().ToList();
+            moves.ShouldNotBeEmpty();
+            moves.ShouldAllBe(m => m.FromX != m.ToX || m.FromY != m.ToY);
+
+            // Verify fast variant is accepted cleanly and AI returns valid move
+            var move = ai.GetMove(board);
+            logic.IsValidMove(board, ai, move).ShouldBeTrue();
+        }
     }
 }

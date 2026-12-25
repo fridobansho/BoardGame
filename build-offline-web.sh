@@ -24,7 +24,7 @@ for js_file in "$WWWROOT_DIR"/js/*.js "$WWWROOT_DIR"/js/games/*.js; do
 done
 if [ -d "$ADDONS_DIR" ]; then
   shopt -s nullglob
-  for js_file in "$ADDONS_DIR"/*/wwwroot/js/*.js; do
+  for js_file in "$ADDONS_DIR"/*/wwwroot/js/*.js "$ADDONS_DIR"/*/wwwroot/*.js; do
     "$NODE_BIN" -c "$js_file"
   done
   shopt -u nullglob
@@ -42,6 +42,7 @@ if [ -d "$ADDONS_DIR" ]; then
     const path = require("path");
     const addonsDir = process.argv[1];
     const outAddonsDir = process.argv[2];
+    const idRe = /id\s*:\s*[\x27"]([a-z0-9_-]+)[\x27"]/;
     const addons = [];
     for (const entry of fs.readdirSync(addonsDir).sort()) {
       const packDir = path.join(addonsDir, entry);
@@ -53,12 +54,25 @@ if [ -d "$ADDONS_DIR" ]; then
       if (fs.existsSync(packWww)) {
         fs.cpSync(packWww, path.join(outAddonsDir, manifest.id), { recursive: true });
       }
+      const scripts = (manifest.scripts || []);
+      const games = scripts.map(s => {
+        const rel = s.replace(/^\/+/, "");
+        const scriptPath = path.join(packWww, rel);
+        let gid = path.basename(rel, path.extname(rel));
+        if (fs.existsSync(scriptPath)) {
+          const m = fs.readFileSync(scriptPath, "utf8").match(idRe);
+          if (m) gid = m[1];
+        }
+        return gid;
+      });
       addons.push({
         id: manifest.id,
-        name: manifest.name,
+        name: manifest.name || manifest.id,
         version: manifest.version || "1.0.0",
-        scripts: (manifest.scripts || []).map(s => `addons/${manifest.id}/${s.replace(/^\/+/, "")}`),
-        styles: (manifest.styles || []).map(s => `addons/${manifest.id}/${s.replace(/^\/+/, "")}`)
+        description: manifest.description || "",
+        scripts: scripts.map(s => `addons/${manifest.id}/${s.replace(/^\/+/, "")}`),
+        styles: (manifest.styles || []).map(s => `addons/${manifest.id}/${s.replace(/^\/+/, "")}`),
+        games
       });
     }
     fs.writeFileSync(path.join(outAddonsDir, "catalog.json"), JSON.stringify({ addons }, null, 2));

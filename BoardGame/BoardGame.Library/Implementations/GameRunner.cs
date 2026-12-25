@@ -26,7 +26,7 @@
 
         public GameRunner(IGame game, IBoardRenderer renderer, int turnDelayMs)
         {
-            Game = game;
+            Game = game ?? throw new System.ArgumentNullException(nameof(game));
             Renderer = renderer;
             TurnDelayMs = turnDelayMs > 0 ? turnDelayMs : 0;
         }
@@ -47,6 +47,7 @@
                 }
 
                 if (!validMoves) turnsWithNoValidMoves++;
+                else turnsWithNoValidMoves = 0;
             }
             return Game.GetWinners();
         }

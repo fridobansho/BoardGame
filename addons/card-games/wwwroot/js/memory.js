@@ -30,6 +30,7 @@ export default {
     supportsDaily: false,
     supportsSolo: true,
     supportsHeadToHead: true,
+    isScoredGame: true,
     defaultWidth: 4,
     defaultHeight: 4,
     aliases: ['concentration'],
@@ -68,7 +69,7 @@ export default {
       if (req.x < 0 || req.x >= s.width || req.y < 0 || req.y >= s.height) return { valid: false, error: 'Out of bounds.' };
       const idx = req.y * s.width + req.x;
       if (st.matched[idx] || idx === st.firstPick) return { valid: false, error: 'Card already revealed.' };
-      return { valid: true, move: { type: 'loc', x: req.x, y: req.y } };
+      return { valid: true, move: { type: 'loc', x: req.x, y: req.y }, actualX: req.x, actualY: req.y, moveText: `${playerName} flipped (${req.x}, ${req.y})` };
     },
     applyPreparedMove(s, playerIndex, move) {
       const st = s.customState;
@@ -90,12 +91,13 @@ export default {
           keepTurn = !st.matched.every(Boolean);
         } else {
           st.firstPick = -1;
+          st.secondPick = -1;
           keepTurn = false;
         }
       }
 
-      s.player1GamePoints = st.scores[0];
-      s.player2GamePoints = st.scores[1];
+      s.p1GamePoints = st.scores[0];
+      s.p2GamePoints = st.scores[1];
       for (let y = 0; y < s.height; y++) {
         for (let x = 0; x < s.width; x++) {
           const i = y * s.width + x;

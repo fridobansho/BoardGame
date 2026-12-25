@@ -100,5 +100,23 @@ namespace BoardGame.Tests.Implementations
 
             results.ShouldBe(expectedWinners);
         }
+
+        [Test]
+        public void ResetNoValidMovesCounterAfterAValidTurn()
+        {
+            var game = new Mock<IGame>();
+            int call = 0;
+            game.Setup(m => m.Status).Returns(() => call >= 7 ? Status.Finished : Status.InProgress);
+            game.Setup(m => m.DoTurns()).Returns(() =>
+            {
+                call++;
+                // 2 invalid, 1 valid (resets counter), 2 invalid, 1 valid (resets), 1 invalid -> finishes cleanly
+                return call == 3 || call == 6;
+            });
+
+            var sut = new GameRunner(game.Object);
+            sut.RunGame();
+            call.ShouldBe(7);
+        }
     }
 }

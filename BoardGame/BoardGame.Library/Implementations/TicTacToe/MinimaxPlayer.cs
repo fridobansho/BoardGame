@@ -134,6 +134,7 @@ namespace BoardGame.Library.Implementations.TicTacToe
 
             ILocation bestMove = candidates[0];
             int bestScore = int.MinValue;
+            int ties = 0;
 
             foreach (var move in candidates)
             {
@@ -149,16 +150,26 @@ namespace BoardGame.Library.Implementations.TicTacToe
                 }
                 else
                 {
-                    totalScore = attackScore >= 100_000
+                    int winPriority = attackScore >= 100_000
                         ? (Stance == AiStance.CounterDraw ? 400_000 : 1_000_000)
-                        : defenseScore >= 100_000
-                            ? (Stance == AiStance.CounterDraw || Stance == AiStance.Passive ? 900_000 : 500_000)
-                            : AlphaBetaSearcher.CombineStanceHeuristic(attackScore * 2, -defenseScore, Stance);
+                        : int.MinValue;
+                    int blockPriority = defenseScore >= 100_000
+                        ? (Stance == AiStance.CounterDraw || Stance == AiStance.Passive ? 900_000 : 500_000)
+                        : int.MinValue;
+
+                    totalScore = (winPriority > int.MinValue || blockPriority > int.MinValue)
+                        ? Math.Max(winPriority, blockPriority)
+                        : AlphaBetaSearcher.CombineStanceHeuristic(attackScore * 2, defenseScore, Stance);
                 }
 
-                if (totalScore > bestScore || (totalScore == bestScore && _random.Next(2) == 0))
+                if (totalScore > bestScore)
                 {
                     bestScore = totalScore;
+                    bestMove = move;
+                    ties = 1;
+                }
+                else if (totalScore == bestScore && _random.Next(++ties) == 0)
+                {
                     bestMove = move;
                 }
             }

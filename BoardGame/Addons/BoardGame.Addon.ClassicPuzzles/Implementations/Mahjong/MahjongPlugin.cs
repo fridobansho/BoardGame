@@ -18,7 +18,7 @@ namespace BoardGame.Addon.ClassicPuzzles.Implementations.Mahjong
         public override string PackName => "Classic Puzzles & Board Pack";
         public override bool IsBuiltIn => false;
         public override int DefaultWidth => 12;
-        public override int DefaultHeight => 8;
+        public override int DefaultHeight => 12;
         public override bool IsSoloOnlyPuzzle => true;
 
         public override IReadOnlyList<GameVariantDefinition> Variants { get; } = new[]

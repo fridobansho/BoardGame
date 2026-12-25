@@ -143,5 +143,25 @@ namespace BoardGame.Tests.Implementations.Mancala
             restored.ImportCustomState(new[] { (IPlayer)ai1, ai2 }, new Dictionary<string, string> { ["extraTurn"] = "0" });
             restored.LastMoveEarnedExtraTurn.ShouldBeFalse();
         }
+
+        [Test]
+        public void EvaluateNonExtraTurnMoveWithRealStoreCountsInSmartAi()
+        {
+            var ai1 = new SmartMancalaPlayer("AI-1");
+            var ai2 = new SmartMancalaPlayer("AI-2");
+            _logic.MapPieces(new[] { (IPlayer)ai1, ai2 });
+            _logic.InitializeBoard(_board);
+
+            // Clear board so pit (0,1) captures 10 opponent stones, while pit (1,1) yields no capture
+            ClearBoardToZero();
+            _board.PieceAt(0, 1, new Piece("1")); // lands at (1,1) empty -> captures opposite (1,0)=10!
+            _board.PieceAt(1, 0, new Piece("10"));
+            _board.PieceAt(4, 1, new Piece("1")); // lands at (5,1), no capture
+            _board.PieceAt(5, 0, new Piece("3")); // keeps opponent non-empty
+
+            var best = ai1.GetMove(_board);
+            best.X.ShouldBe(0);
+            best.Y.ShouldBe(1);
+        }
     }
 }

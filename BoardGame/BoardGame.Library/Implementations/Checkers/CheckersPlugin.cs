@@ -43,21 +43,49 @@ namespace BoardGame.Library.Implementations.Checkers
 
         public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
         {
-            bool isBreakthrough = options.Variant == "breakthrough" || options.Variant == "breakthrough_misere";
+            string variant = options.Variant switch
+            {
+                "casual" or "giveaway" or "breakthrough" or "breakthrough_misere" => options.Variant,
+                _ => "standard"
+            };
+            bool isBreakthrough = variant == "breakthrough" || variant == "breakthrough_misere";
             int size = isBreakthrough && options.CustomWidth is >= 6 and <= 10
                 ? options.CustomWidth.Value
                 : CheckersLogic.DefaultSize;
             var board = new Board(size, size);
             var logic = new CheckersLogic
             {
-                MandatoryCapture = options.Variant != "casual",
-                IsGiveaway = options.Variant == "giveaway" || options.Variant == "breakthrough_misere",
+                MandatoryCapture = variant != "casual",
+                IsGiveaway = variant == "giveaway" || variant == "breakthrough_misere",
                 IsBreakthrough = isBreakthrough
             };
-            return (options.Variant, board, logic);
+            return (variant, board, logic);
         }
 
-        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) => new SmartCheckersPlayer(name);
+        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic)
+        {
+            var ai = new SmartCheckersPlayer(name);
+            if (gameLogic is CheckersLogic cl)
+            {
+                ai.MandatoryCapture = cl.MandatoryCapture;
+                ai.IsGiveaway = cl.IsGiveaway;
+                ai.IsBreakthrough = cl.IsBreakthrough;
+            }
+            return ai;
+        }
+
+        protected override IPlayer CreateHintAiPlayer(IGameLogic gameLogic, IPlayer player, Enumerations.AiStance stance)
+        {
+            var ai = (SmartCheckersPlayer)CreateSmartAiPlayer(player?.Name ?? "Hint", gameLogic);
+            ai.Stance = stance;
+            if (gameLogic is CheckersLogic cl && player != null && cl.PlayerPieces.TryGetValue(player, out var piece))
+            {
+                ai.AssignedSymbol = piece.Value == RedKingPiece.RedKing.Value ? RedCheckerPiece.Red.Value
+                    : piece.Value == BlackKingPiece.BlackKing.Value ? BlackCheckerPiece.Black.Value
+                    : piece.Value;
+            }
+            return ai;
+        }
 
         public override IPiece ResolvePiece(string value)
         {
@@ -80,9 +108,12 @@ namespace BoardGame.Library.Implementations.Checkers
 
         public override string GetInvalidMoveMessage(string variant)
         {
-            return variant is "breakthrough" or "breakthrough_misere"
-                ? "Invalid move. Pawns move 1 square forward or diagonally forward."
-                : "Invalid move. Captures are mandatory when available!";
+            return variant switch
+            {
+                "breakthrough" or "breakthrough_misere" => "Invalid move. Pawns move 1 square forward or diagonally forward.",
+                "casual" => "Invalid move. Move diagonally forward (or jump an opponent piece).",
+                _ => "Invalid move. Captures are mandatory when available!"
+            };
         }
 
         public override bool TryParseMove(
@@ -127,20 +158,6 @@ namespace BoardGame.Library.Implementations.Checkers
                 resolved.ToY,
                 $"{player.Name} moved ({pm.FromX}, {pm.FromY}) to ({resolved.ToX}, {resolved.ToY})");
             return true;
-        }
-
-        public override IMove SelectFallbackAiMove(
-            IBoard board,
-            IGameLogic gameLogic,
-            IPlayer aiPlayer,
-            Func<IPlayer, IMove, bool> isMoveValid)
-        {
-            if (gameLogic is ILegalMoveProvider provider)
-            {
-                var moves = provider.GetLegalMoves(board, aiPlayer);
-                return moves.Count > 0 ? moves[0] : null;
-            }
-            return base.SelectFallbackAiMove(board, gameLogic, aiPlayer, isMoveValid);
         }
     }
 }

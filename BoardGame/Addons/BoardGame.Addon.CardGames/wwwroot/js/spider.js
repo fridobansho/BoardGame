@@ -94,6 +94,7 @@ export default {
     supportsSolo: true,
     supportsHeadToHead: false,
     supportsAiVsAi: false,
+    isScoredGame: true,
     defaultWidth: 10,
     defaultHeight: 1,
     aliases: [],
@@ -124,10 +125,10 @@ export default {
       }
       const stock = deck.slice(idx);
       s.customState = { stock, tableau, completedSuits: [], score: 500, suitCount };
-      s.player1GamePoints = 500;
+      s.p1GamePoints = 500;
       for (let x = 0; x < 10; x++) s.grid[0][x] = tableau[x][tableau[x].length - 1] || ' ';
     },
-    validateSpecialMove(s, _playerIndex, req) {
+    validateSpecialMove(s, _playerIndex, req, playerName = 'Player') {
       const st = s.customState;
       if (req.toX == null) {
         if (st.stock.length < 10) return { valid: false, error: 'No more deals left in stock.' };
@@ -135,7 +136,7 @@ export default {
         if (total >= 10 && st.tableau.some(c => c.length === 0)) {
           return { valid: false, error: 'Fill all empty columns before dealing from stock.' };
         }
-        return { valid: true, move: { type: 'loc', x: 0, y: 0 } };
+        return { valid: true, move: { type: 'loc', x: 0, y: 0 }, actualX: 0, actualY: 0, moveText: `${playerName} dealt 10 cards` };
       }
       if (req.x < 0 || req.x >= 10 || req.toX < 0 || req.toX >= 10 || req.x === req.toX) {
         return { valid: false, error: 'Invalid column.' };
@@ -147,7 +148,7 @@ export default {
       if (!canMoveToCol(st, src[req.y], req.toX)) {
         return { valid: false, error: 'Card must be one rank lower than destination.' };
       }
-      return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: req.toX, toY: 0 } };
+      return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: req.toX, toY: 0 }, actualX: req.toX, actualY: 0, moveText: `${playerName} moved run to column ${req.toX + 1}` };
     },
     applyPreparedMove(s, _playerIndex, move) {
       const st = s.customState;
@@ -168,7 +169,7 @@ export default {
         st.score = Math.max(0, st.score - 1);
         checkCompletedRun(st, move.toX);
       }
-      s.player1GamePoints = st.score;
+      s.p1GamePoints = st.score;
       for (let x = 0; x < 10; x++) s.grid[0][x] = st.tableau[x][st.tableau[x].length - 1] || ' ';
     },
     getWinners(s) {

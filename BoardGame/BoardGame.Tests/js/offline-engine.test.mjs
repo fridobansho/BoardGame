@@ -252,7 +252,7 @@ test('Wordle: any_word variant, duplicate letter coloring, and 6-guess Draw', ()
 
 test('Sudoku: full solve finishes game and solo mode creates unique board', () => {
   const engine = createEngine();
-  const sd = engine.createSession({ gameType: 'sudoku', variant: 'easy', mode: 'solo', player1Name: 'Solver' });
+  const sd = engine.createSession({ gameType: 'sudoku', variant: 'easy_puzzle', mode: 'solo', player1Name: 'Solver' });
   const sol = engine.sessions.get(sd.session.id).custom.solution;
 
   let lastRes = null;
@@ -274,7 +274,7 @@ test('Minesweeper: hitting a mine ends as Draw and revealing all safe cells wins
   const engine = createEngine();
 
   // Mine explosion test
-  const msBoom = engine.createSession({ gameType: 'minesweeper', variant: 'medium', mode: 'solo', player1Name: 'Boomer' });
+  const msBoom = engine.createSession({ gameType: 'minesweeper', variant: 'standard', mode: 'solo', player1Name: 'Boomer' });
   // Reveal (0,0) safely first
   assert.equal(engine.makeMove(msBoom.session.id, { x: 0, y: 0 }).success, true);
   const mines = engine.sessions.get(msBoom.session.id).custom.mines;

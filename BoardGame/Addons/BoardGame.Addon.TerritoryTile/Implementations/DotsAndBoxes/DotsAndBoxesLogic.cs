@@ -15,11 +15,14 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.DotsAndBoxes
         ILegalMoveProvider,
         ITurnFlowGameLogic,
         IScoredGameLogic,
+        ICustomStateGameLogic,
         IPostMoveInfoProvider
     {
         private readonly int[] _scores = new int[2];
         private bool _completedBoxOnLastMove;
         private string _lastMoveMessage = string.Empty;
+        private int _lastMoveX = -1;
+        private int _lastMoveY = -1;
         private IPlayer[] _players = Array.Empty<IPlayer>();
 
         public IDictionary<IPlayer, IPiece> PlayerPieces { get; private set; } = new Dictionary<IPlayer, IPiece>();
@@ -46,6 +49,8 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.DotsAndBoxes
             _scores[1] = 0;
             _completedBoxOnLastMove = false;
             _lastMoveMessage = string.Empty;
+            _lastMoveX = -1;
+            _lastMoveY = -1;
 
             for (int y = 0; y < board.Height; y++)
             {
@@ -98,10 +103,12 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.DotsAndBoxes
 
         public bool ApplyMove(IBoard board, IPlayer player, IMove move)
         {
-            if (move is not Location loc || !IsValidMove(board, player, loc))
+            if (move is not ILocation loc || !IsValidMove(board, player, loc))
                 return false;
 
             int pIdx = GetPlayerIndex(player);
+            _lastMoveX = loc.X;
+            _lastMoveY = loc.Y;
             string edgeSym = loc.Y % 2 == 0 ? "-" : "|";
             board.PieceAt(loc.X, loc.Y, new Piece(edgeSym));
 
@@ -148,7 +155,9 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.DotsAndBoxes
         public IEnumerable<IPlayer> GetWinners(IBoard board, IEnumerable<IPlayer> players)
         {
             var list = players.ToList();
+            if (list.Count == 0) return Array.Empty<IPlayer>();
             if (GetLegalMoves(board, list[0]).Count > 0) return Array.Empty<IPlayer>();
+            if (list.Count == 1) return new[] { list[0] };
             if (_scores[0] > _scores[1]) return new[] { list[0] };
             if (_scores[1] > _scores[0]) return new[] { list[1] };
             return new[] { list[0], list[1] };
@@ -157,6 +166,30 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.DotsAndBoxes
         public int GetScore(IPlayer player) => _scores[GetPlayerIndex(player)];
         public void SetScore(IPlayer player, int score) => _scores[GetPlayerIndex(player)] = score;
         public string GetLastMoveText(IPlayer player) => _lastMoveMessage;
-        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => (null, null);
+        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => _lastMoveX >= 0 ? (_lastMoveX, _lastMoveY) : (null, null);
+
+        public Dictionary<string, string> ExportCustomState(IReadOnlyList<IPlayer> players)
+        {
+            return new Dictionary<string, string>
+            {
+                ["completedBox"] = _completedBoxOnLastMove ? "1" : "0",
+                ["scores"] = $"{_scores[0]},{_scores[1]}"
+            };
+        }
+
+        public void ImportCustomState(IReadOnlyList<IPlayer> players, IReadOnlyDictionary<string, string> state)
+        {
+            if (state == null) return;
+            if (state.TryGetValue("completedBox", out var cb)) _completedBoxOnLastMove = cb == "1";
+            if (state.TryGetValue("scores", out var sc))
+            {
+                var parts = sc.Split(',');
+                if (parts.Length == 2 && int.TryParse(parts[0], out int s0) && int.TryParse(parts[1], out int s1))
+                {
+                    _scores[0] = s0;
+                    _scores[1] = s1;
+                }
+            }
+        }
     }
 }

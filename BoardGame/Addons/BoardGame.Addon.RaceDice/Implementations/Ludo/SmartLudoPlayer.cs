@@ -9,6 +9,7 @@ namespace BoardGame.Addon.RaceDice.Implementations.Ludo
     public sealed class SmartLudoPlayer : IStanceAwarePlayer
     {
         public AiStance Stance { get; set; } = AiStance.Neutral;
+        internal int PlayerIndexOverride { get; set; } = -1;
         private static readonly int[] SafeSquares = { 0, 8, 13, 21, 26, 34, 39, 47 };
         private readonly LudoLogic _logic;
 
@@ -22,21 +23,28 @@ namespace BoardGame.Addon.RaceDice.Implementations.Ludo
 
         public ILocation GetMove(IBoard board)
         {
-            if (_logic == null) return new Location(0, 0);
-            var legal = _logic.GetLegalMoves(board, this);
-            if (legal.Count == 0) return new Location(-1, 0);
-
-            int pIdx = _logic.PlayerPieces.TryGetValue(this, out var p) && p.Value == "Y" ? 1 : 0;
+            if (_logic == null) return new Location(-1, -1);
+            int pIdx = PlayerIndexOverride >= 0
+                ? PlayerIndexOverride
+                : (_logic.PlayerPieces.TryGetValue(this, out var p) && p.Value == "Y" ? 1 : 0);
             int oppIdx = 1 - pIdx;
             int roll = _logic.CurrentRoll;
 
-            Location best = legal[0] as Location ?? new Location(-1, 0);
+            var legal = new System.Collections.Generic.List<Location>();
+            for (int t = 0; t < LudoLogic.TokensPerPlayer; t++)
+            {
+                int prog = _logic.Tokens[pIdx][t];
+                if (prog == LudoLogic.FinishProgress) continue;
+                if (prog == -1 && roll == 6) legal.Add(new Location(t, pIdx));
+                else if (prog >= 0 && prog + roll <= LudoLogic.FinishProgress) legal.Add(new Location(t, pIdx));
+            }
+            if (legal.Count == 0) return new Location(-1, 0);
+
+            Location best = legal[0];
             int bestScore = int.MinValue;
 
-            foreach (var m in legal)
+            foreach (var loc in legal)
             {
-                if (m is not Location loc) continue;
-                if (loc.X == -1) return loc;
 
                 int prog = _logic.Tokens[pIdx][loc.X];
                 int nextProg = prog == -1 ? 0 : prog + roll;

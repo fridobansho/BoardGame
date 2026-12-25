@@ -442,7 +442,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  max-width: 860px;
+  max-width: calc(860px + var(--focus-extra-w, 0px));
 }
 
 .scrabble-hud {
@@ -615,7 +615,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: 720px;
+  max-width: calc(720px + var(--focus-extra-w, 0px));
 }
 
 .sudoku-hud {
@@ -935,7 +935,7 @@
   grid-template-columns: 64px 1fr 64px;
   gap: 10px;
   align-items: stretch;
-  width: min(94vw, 880px);
+  width: min(calc(94vw + var(--focus-vw-boost, 0vw)), calc(880px + var(--focus-extra-w, 0px)));
   background: linear-gradient(145deg, rgba(120, 76, 40, 0.35), rgba(61, 37, 20, 0.5));
   border: 2px solid rgba(251, 191, 36, 0.3);
   border-radius: 20px;

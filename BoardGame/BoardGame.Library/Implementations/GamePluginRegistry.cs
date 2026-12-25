@@ -40,18 +40,36 @@ namespace BoardGame.Library.Implementations
         public void Register(IGamePlugin plugin, GamePackMetadata packOverride = null)
         {
             if (plugin == null) throw new ArgumentNullException(nameof(plugin));
-            _plugins[plugin.GameType] = plugin;
-            _packMetadata[plugin.GameType] = packOverride ?? new GamePackMetadata(plugin.PackId, plugin.PackName, plugin.IsBuiltIn);
             lock (_orderLock)
             {
+                // Remove stale aliases from any previous plugin registered under the same GameType
+                if (_plugins.TryGetValue(plugin.GameType, out var existing))
+                {
+                    foreach (var kvp in _aliases.ToArray())
+                    {
+                        if (string.Equals(kvp.Value.Plugin.GameType, existing.GameType, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _aliases.TryRemove(kvp.Key, out _);
+                        }
+                    }
+                }
+
+                _plugins[plugin.GameType] = plugin;
+                _packMetadata[plugin.GameType] = packOverride ?? new GamePackMetadata(plugin.PackId, plugin.PackName, plugin.IsBuiltIn);
                 if (!_registrationOrder.Contains(plugin.GameType, StringComparer.OrdinalIgnoreCase))
                 {
                     _registrationOrder.Add(plugin.GameType);
                 }
-            }
-            foreach (var alias in plugin.Aliases)
-            {
-                _aliases[alias.Alias] = (plugin, alias);
+                if (plugin.Aliases != null)
+                {
+                    foreach (var alias in plugin.Aliases)
+                    {
+                        if (alias != null && !string.IsNullOrWhiteSpace(alias.Alias))
+                        {
+                            _aliases[alias.Alias] = (plugin, alias);
+                        }
+                    }
+                }
             }
         }
 
@@ -60,10 +78,24 @@ namespace BoardGame.Library.Implementations
         public int RegisterFromAssembly(Assembly assembly, GamePackMetadata packOverride)
         {
             if (assembly == null) throw new ArgumentNullException(nameof(assembly));
-            int count = 0;
-            foreach (var type in assembly.GetTypes())
+            Type[] types;
+            try
             {
-                if (type.IsAbstract || type.IsInterface || !typeof(IGamePlugin).IsAssignableFrom(type))
+                types = assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException ex)
+            {
+                types = ex.Types.Where(t => t != null).ToArray()!;
+            }
+
+            int count = 0;
+            foreach (var type in types)
+            {
+                if (type.IsAbstract || type.IsInterface || type.IsGenericTypeDefinition || !typeof(IGamePlugin).IsAssignableFrom(type))
+                {
+                    continue;
+                }
+                if (type.GetConstructor(Type.EmptyTypes) == null)
                 {
                     continue;
                 }
@@ -84,6 +116,10 @@ namespace BoardGame.Library.Implementations
             }
             if (TryGetPlugin(gameType, out var plugin))
             {
+                if (_packMetadata.TryGetValue(plugin.GameType, out var resolvedMeta))
+                {
+                    return resolvedMeta;
+                }
                 return new GamePackMetadata(plugin.PackId, plugin.PackName, plugin.IsBuiltIn);
             }
             return new GamePackMetadata("core", "Core Pack", true);
@@ -173,8 +209,13 @@ namespace BoardGame.Library.Implementations
                 return (aliasEntry.Plugin, normVariant, customWidth, customHeight);
             }
 
-            var fallback = _plugins.TryGetValue("tictactoe", out var ttt) ? ttt : _plugins.Values.First();
-            return (fallback, normVariant, customWidth, customHeight);
+            if (_plugins.TryGetValue("tictactoe", out var ttt))
+            {
+                return (ttt, normVariant, customWidth, customHeight);
+            }
+            var first = _plugins.Values.FirstOrDefault()
+                ?? throw new InvalidOperationException("No game plugins are registered in GamePluginRegistry.");
+            return (first, normVariant, customWidth, customHeight);
         }
     }
 }

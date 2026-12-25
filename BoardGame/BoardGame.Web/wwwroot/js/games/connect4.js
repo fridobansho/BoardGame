@@ -212,6 +212,7 @@ export default {
 
     const btnRow = document.createElement('div');
     btnRow.className = 'c4-column-buttons';
+    btnRow.style.gridTemplateColumns = `repeat(${session.width}, 1fr)`;
     for (let col = 0; col < session.width; col++) {
       const btn = document.createElement('button');
       btn.className = 'c4-col-btn';

@@ -2,18 +2,22 @@
 
 A multi-game board game engine written in C# / .NET 8, featuring terminal TUI demos and a mobile-friendly local web app with real-time multiplayer.
 
-## Games Included
-- 🔴 **Connect Four**: 7×6 gravity grid with 4-in-a-row win detection (`standard`, `connect5`, `misere`).
+## Games Included (24 Total: 5 Core + 19 Across 6 Addon Packs)
+
+### Core Built-Ins (`BoardGame.Library`)
+- 🔴 **Connect Four**: 7×6 gravity grid (`standard`, `connect5`, `misere`).
 - ❌ **Tic-Tac-Toe / Gomoku**: 3×3 Minimax solver or 15×15 Gomoku (`standard`, `gomoku`, `exact5`, `misere`).
-- 🍫 **Chomp / Nim**: 5×4 chocolate bar game-theory puzzle with memoized solver (`standard`, `normal`, `nim`, `nim_misere`).
 - ⚫ **Othello (Reversi)**: 8×8 disc-flipping strategy (`standard`, `reversed`).
-- ⬡ **Hex**: 7×7 connection strategy (`standard`, `misere`).
 - ♟️ **Checkers / Breakthrough**: 8×8 capture & promotion (`standard`, `casual`, `giveaway`, `breakthrough`, `breakthrough_misere`).
-- 🥣 **Mancala (Kalah)**: 6×2 pit sowing & capture (`standard`, `quick`, `misere`).
-- 🔤 **Scrabble**: 15×15 word placement with bonus squares & tile bag (`standard`, `blitz`, `double_bonus`).
 - 🔢 **Sudoku**: 9×9 deterministic Daily & Solo puzzles (`standard`, `easy_puzzle`, `hard_puzzle`).
-- 🟩 **Wordle**: 5-letter Daily & Solo word deduction (`standard`, `any_word`).
-- 💣 **Minesweeper**: First-click safe grid puzzle (`standard`, `easy_puzzle`, `hard_puzzle`).
+
+### Optional Addon Packs (`BoardGame/Addons/` → `addons/`)
+- **Card Games (`card-games`)**: Klondike Solitaire, Spider Solitaire, FreeCell, Memory / Concentration.
+- **Classic Puzzles (`classic-puzzles`)**: Wordle, Scrabble, Minesweeper, Mahjong Solitaire, Snakes & Ladders.
+- **Classic Strategy (`classic-strategy`)**: Chomp & Nim, Hex, Mancala (Kalah), Chinese Checkers.
+- **Deduction (`deduction`)**: Battleship (server-side fleet redaction), Mastermind.
+- **Race & Dice (`race-dice`)**: Backgammon, 2-Player Ludo.
+- **Territory & Tile (`territory-tile`)**: Dots & Boxes, Dominoes.
 
 ---
 
@@ -100,7 +104,7 @@ systemctl --user stop boardgame-web.service
 
 ## ✈️ Offline Web Version (Play When Server Is Off)
 
-All 11 games, variants, Casual & Master AI opponents, undo/replay history, and local leaderboards run completely client-side in JavaScript ([`offline-engine.js`](BoardGame/BoardGame.Web/wwwroot/js/offline-engine.js)) whenever the backend server is unavailable:
+All 24 games (5 core + 19 addon), variants, Casual & Master AI opponents, undo/replay history, and local leaderboards run completely client-side in JavaScript ([`offline-engine.js`](BoardGame/BoardGame.Web/wwwroot/js/offline-engine.js) + `addons/*/wwwroot/`) whenever the backend server is unavailable:
 
 - **Automatic PWA Offline Mode**: Visit the web app once while your server is running to cache all assets via [`sw.js`](BoardGame/BoardGame.Web/wwwroot/sw.js). When you stop the server later, reopening the app automatically switches to the local offline engine (indicated by the sky-blue status dot).
 - **Manual Toggle & LAN URL**: Open **⚙️ Settings → Connection & Offline Mode** to switch between **Auto (Server + Offline)** and **Offline Only (Local)**, or point an offline/static client at your LAN server URL.
@@ -134,7 +138,7 @@ Play every game natively on Android offline by default, with optional LAN Wi-Fi 
 
 Run the animated in-place terminal demo:
 ```bash
-./play-demo.sh [connect4|tictactoe|chomp|all] [--delay <ms>] [--alt|--no-alt]
+./play-demo.sh [connect4|tictactoe|gomoku|othello|checkers|breakthrough|sudoku|chomp|nim|hex|mancala|scrabble|all] [--delay <ms>] [--alt|--no-alt]
 ```
 
 ---

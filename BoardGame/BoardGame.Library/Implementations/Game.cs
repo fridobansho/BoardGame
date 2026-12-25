@@ -1,5 +1,6 @@
 namespace BoardGame.Library.Implementations
 {
+    using System;
     using System.Collections.Generic;
     using Enumerations;
     using Interfaces;
@@ -21,44 +22,65 @@ namespace BoardGame.Library.Implementations
 
         public Game(IBoard board, IEnumerable<IPlayer> players, IGameLogic gameLogic)
         {
-            Board = board;
-            Players = players;
-            GameLogic = gameLogic;
-            GameLogic.MapPieces(players);
+            Board = board ?? throw new ArgumentNullException(nameof(board));
+            var playerList = (players ?? throw new ArgumentNullException(nameof(players))).ToList();
+            Players = playerList;
+            GameLogic = gameLogic ?? throw new ArgumentNullException(nameof(gameLogic));
+            GameLogic.MapPieces(playerList);
             GameLogic.InitializeBoard(Board);
             Status = Status.InProgress;
         }
 
         public bool DoTurns()
         {
+            if (Status == Status.Finished) return false;
+
+            var playerList = Players as IReadOnlyList<IPlayer> ?? Players.ToList();
             bool validMoves = false;
-            foreach(var player in Players)
+            var turnFlow = GameLogic as ITurnFlowGameLogic;
+            var terminalLogic = GameLogic as ITerminalStateGameLogic;
+
+            for (int i = 0; i < playerList.Count; i++)
             {
-                var location = player.GetMove(Board);
+                var player = playerList[i];
+                var nextPlayer = playerList.Count > 1 ? playerList[(i + 1) % playerList.Count] : null;
+                int extraTurns = 0;
 
-                bool isValid = GameLogic is IMoveGameLogic moveLogic
-                    ? moveLogic.IsValidMove(Board, player, location)
-                    : GameLogic.IsValidMove(Board, location);
-
-                if (isValid)
+                while (extraTurns++ < 16)
                 {
-                    if (GameLogic is IMoveGameLogic applyMoveLogic)
-                    {
-                        applyMoveLogic.ApplyMove(Board, player, location);
-                    }
-                    else
-                    {
-                        GameLogic.ApplyMove(Board, player, location);
-                    }
-                    validMoves = true;
-                }
-                if (GetWinners().Any())
-                {
-                    break;
-                }
+                    var location = player.GetMove(Board);
 
+                    bool isValid = GameLogic is IMoveGameLogic moveLogic
+                        ? moveLogic.IsValidMove(Board, player, location)
+                        : GameLogic.IsValidMove(Board, location);
+
+                    if (isValid)
+                    {
+                        if (GameLogic is IMoveGameLogic applyMoveLogic)
+                        {
+                            applyMoveLogic.ApplyMove(Board, player, location);
+                        }
+                        else
+                        {
+                            GameLogic.ApplyMove(Board, player, location);
+                        }
+                        validMoves = true;
+                    }
+
+                    if (GetWinners().Any() || (terminalLogic != null && terminalLogic.TryGetTerminalState(Board, playerList, out _)))
+                    {
+                        Status = Status.Finished;
+                        return false;
+                    }
+
+                    if (!isValid || turnFlow == null || !turnFlow.ShouldKeepTurn(Board, player, nextPlayer, out _))
+                    {
+                        break;
+                    }
+                }
             }
-            if (GetWinners().Any())
+
+            if (GetWinners().Any() || (terminalLogic != null && terminalLogic.TryGetTerminalState(Board, playerList, out _)))
             {
                 Status = Status.Finished;
                 return false;
@@ -68,6 +90,12 @@ namespace BoardGame.Library.Implementations
 
         public IEnumerable<IPlayer> GetWinners()
         {
+            if (GameLogic is ITerminalStateGameLogic terminalLogic &&
+                terminalLogic.TryGetTerminalState(Board, Players, out var outcome) &&
+                outcome.PrecedesWinCheck && outcome.IsDraw)
+            {
+                return Enumerable.Empty<IPlayer>();
+            }
             return GameLogic.GetWinners(Board, Players);
         }
     }

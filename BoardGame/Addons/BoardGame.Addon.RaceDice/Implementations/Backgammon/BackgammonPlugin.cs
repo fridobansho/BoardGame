@@ -40,6 +40,19 @@ namespace BoardGame.Addon.RaceDice.Implementations.Backgammon
         public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) =>
             new SmartBackgammonPlayer(name, gameLogic as BackgammonLogic);
 
+        protected override IPlayer CreateHintAiPlayer(IGameLogic gameLogic, IPlayer player, BoardGame.Library.Enumerations.AiStance stance)
+        {
+            var ai = new SmartBackgammonPlayer(player?.Name ?? "Hint", gameLogic as BackgammonLogic)
+            {
+                Stance = stance
+            };
+            if (gameLogic is BackgammonLogic bl && player != null && bl.PlayerPieces.TryGetValue(player, out var piece))
+            {
+                ai.PlayerIndexOverride = piece.Value == "W" ? 0 : 1;
+            }
+            return ai;
+        }
+
         public override string GetInvalidMoveMessage(string variant) => "Invalid Backgammon move for the current dice.";
 
         public override bool TryParseMove(

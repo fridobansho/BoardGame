@@ -24,6 +24,8 @@ namespace BoardGame.Addon.CardGames.Implementations.Memory
         private bool[] _matched = Array.Empty<bool>();
         private int _firstPick = -1;
         private int _secondPick = -1;
+        private int _lastX = -1;
+        private int _lastY = -1;
         private readonly int[] _scores = new int[2];
         private bool _keepTurn;
         private string _lastMoveMessage = string.Empty;
@@ -56,7 +58,10 @@ namespace BoardGame.Addon.CardGames.Implementations.Memory
 
         public void InitializeBoard(IBoard board)
         {
+            if (board == null) throw new ArgumentNullException(nameof(board));
             int total = board.Width * board.Height;
+            if (total < 2 || total % 2 != 0)
+                throw new ArgumentException("Memory board must have an even number of cells (>= 2).", nameof(board));
             int pairs = total / 2;
             var deck = CardDeck.CreateShuffledDeck(_seed, faceUp: true).Take(pairs).ToList();
             var pool = new List<string>(total);
@@ -76,6 +81,8 @@ namespace BoardGame.Addon.CardGames.Implementations.Memory
             _matched = new bool[total];
             _firstPick = -1;
             _secondPick = -1;
+            _lastX = -1;
+            _lastY = -1;
             _scores[0] = 0;
             _scores[1] = 0;
             _keepTurn = false;
@@ -122,11 +129,13 @@ namespace BoardGame.Addon.CardGames.Implementations.Memory
 
         public bool ApplyMove(IBoard board, IPlayer player, IMove move)
         {
-            if (move is not Location loc || !IsValidMove(board, player, loc))
+            if (move is not ILocation loc || !IsValidMove(board, player, loc))
                 return false;
 
             int idx = loc.Y * board.Width + loc.X;
             int pIdx = GetPlayerIndex(player);
+            _lastX = loc.X;
+            _lastY = loc.Y;
 
             if (_firstPick == -1)
             {
@@ -150,8 +159,9 @@ namespace BoardGame.Addon.CardGames.Implementations.Memory
                 }
                 else
                 {
-                    _lastMoveMessage = $"{player.Name} flipped {_hiddenCards[_secondPick][..3]} (no match)";
+                    _lastMoveMessage = $"{player.Name} flipped {_hiddenCards[_firstPick][..3]} & {_hiddenCards[_secondPick][..3]} (no match)";
                     _firstPick = -1;
+                    _secondPick = -1;
                     _keepTurn = false;
                 }
             }
@@ -162,7 +172,7 @@ namespace BoardGame.Addon.CardGames.Implementations.Memory
 
         public bool ShouldKeepTurn(IBoard board, IPlayer activePlayer, IPlayer nextPlayer, out string turnMessage)
         {
-            if (_matched.All(m => m))
+            if (_matched.Length == 0 || _matched.All(m => m))
             {
                 turnMessage = string.Empty;
                 return false;
@@ -174,7 +184,7 @@ namespace BoardGame.Addon.CardGames.Implementations.Memory
         public IEnumerable<IPlayer> GetWinners(IBoard board, IEnumerable<IPlayer> players)
         {
             var list = players.ToList();
-            if (!_matched.All(m => m)) return Array.Empty<IPlayer>();
+            if (_matched.Length == 0 || !_matched.All(m => m)) return Array.Empty<IPlayer>();
             if (list.Count == 1) return new[] { list[0] };
             if (_scores[0] > _scores[1]) return new[] { list[0] };
             if (_scores[1] > _scores[0]) return new[] { list[1] };
@@ -184,11 +194,14 @@ namespace BoardGame.Addon.CardGames.Implementations.Memory
         public int GetScore(IPlayer player) => _scores[GetPlayerIndex(player)];
         public void SetScore(IPlayer player, int score) => _scores[GetPlayerIndex(player)] = score;
         public string GetLastMoveText(IPlayer player) => _lastMoveMessage;
-        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => (null, null);
+        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => _lastX >= 0 ? (_lastX, _lastY) : (null, null);
 
         public GameViewState GetViewState(IBoard board, IReadOnlyList<IPlayer> players, int currentTurnIndex, int? viewerPlayerIndex)
         {
-            return new GameViewState(ExtraState: ExportCustomState(players));
+            // Never expose unflipped/hidden card identities to clients
+            var state = ExportCustomState(players);
+            state.Remove("hidden");
+            return new GameViewState(ExtraState: state);
         }
 
         public Dictionary<string, string> ExportCustomState(IReadOnlyList<IPlayer> players)

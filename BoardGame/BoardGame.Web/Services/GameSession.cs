@@ -1,5 +1,7 @@
 namespace BoardGame.Web.Services;
 
+using System.Globalization;
+using System.Security.Cryptography;
 using BoardGame.Library.Enumerations;
 using BoardGame.Library.Implementations;
 using BoardGame.Library.Implementations.Search;
@@ -57,7 +59,10 @@ public class GameSession
 
     public bool IsPublic { get; set; } = true;
     public DateTime CreatedAt { get; private set; } = DateTime.UtcNow;
+    public DateTime GameStartedAt { get; private set; } = DateTime.UtcNow;
+    public string PuzzleDate { get; private set; } = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public DateTime UpdatedAt { get; private set; } = DateTime.UtcNow;
+    private bool _guestJoined;
 
     private readonly Stack<GameSnapshot> _history = new();
 
@@ -119,7 +124,10 @@ public class GameSession
         string AiStance = "neutral",
         bool HintsEnabled = true,
         bool HintsUsed = false,
-        int HintCount = 0
+        int HintCount = 0,
+        DateTime? GameStartedAt = null,
+        string? PuzzleDate = null,
+        bool GuestJoined = false
     );
 
     public PersistedSession ExportPersistedState()
@@ -186,18 +194,28 @@ public class GameSession
                 AiStance,
                 HintsEnabled,
                 HintsUsed,
-                HintCount
+                HintCount,
+                GameStartedAt,
+                PuzzleDate,
+                _guestJoined
             );
         }
     }
 
     public static GameSession FromPersistedState(PersistedSession state)
     {
+        string p1Raw = state.Player1Name ?? "Player 1";
+        if (string.Equals(state.Mode, "ai-vs-ai", StringComparison.OrdinalIgnoreCase) &&
+            p1Raw.EndsWith(" (Bot 1)", StringComparison.Ordinal))
+        {
+            p1Raw = p1Raw[..^" (Bot 1)".Length];
+        }
+
         var session = new GameSession(
             state.GameType,
             state.Mode,
             state.AiDifficulty,
-            state.Player1Name,
+            p1Raw,
             state.Player2Name,
             customRoomCode: state.RoomCode,
             isPublic: state.IsPublic,
@@ -214,7 +232,9 @@ public class GameSession
         session.HintCount = state.HintCount;
         session.Player1Token = state.Player1Token;
         session.Player2Token = state.Player2Token;
-        session.CurrentTurnIndex = state.CurrentTurnIndex;
+        if (session.Players.Count > 0 && session.Players[0] is WebHumanPlayer hp1) hp1.Token = state.Player1Token;
+        if (session.Players.Count > 1 && session.Players[1] is WebHumanPlayer hp2) hp2.Token = state.Player2Token;
+        session.CurrentTurnIndex = Math.Clamp(state.CurrentTurnIndex, 0, Math.Max(0, session.Players.Count - 1));
         session.Status = state.Status;
         session.Winner = state.Winner;
         session.LastMoveText = state.LastMoveText;
@@ -224,24 +244,35 @@ public class GameSession
         session.Player1Score = state.Player1Score;
         session.Player2Score = state.Player2Score;
         session.DrawScore = state.DrawScore;
-        session.GameNumber = state.GameNumber;
-        session.StartingPlayerIndex = state.StartingPlayerIndex;
+        session.GameNumber = Math.Max(1, state.GameNumber);
+        session.StartingPlayerIndex = Math.Clamp(state.StartingPlayerIndex, 0, 1);
         session.TurnExpiresAt = state.TurnExpiresAt;
         session.Player1Predictions = state.Player1Predictions;
         session.Player2Predictions = state.Player2Predictions;
         session.CreatedAt = state.CreatedAt;
+        session.GameStartedAt = state.GameStartedAt ?? state.CreatedAt;
+        session.PuzzleDate = !string.IsNullOrWhiteSpace(state.PuzzleDate)
+            ? state.PuzzleDate
+            : state.CreatedAt.ToUniversalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         session.UpdatedAt = state.UpdatedAt ?? state.CreatedAt;
-        if (state.MoveHistory != null)
+        session._guestJoined = state.GuestJoined || (state.Mode == "room" && state.Status != "WaitingForPlayer");
+        if (state.MoveHistory != null && state.MoveHistory.Count > 0)
         {
+            session.MoveHistory.Clear();
             session.MoveHistory.AddRange(state.MoveHistory);
         }
 
-        for (int y = 0; y < state.Height && y < session.Board.Height; y++)
+        if (state.Grid != null)
         {
-            for (int x = 0; x < state.Width && x < session.Board.Width; x++)
+            for (int y = 0; y < state.Height && y < session.Board.Height && y < state.Grid.Length; y++)
             {
-                var val = session._plugin.NormalizeLegacyPieceValue(state.GameType, state.Grid[y][x]);
-                session.Board.PieceAt(x, y, session._plugin.ResolvePiece(val));
+                var row = state.Grid[y];
+                if (row == null) continue;
+                for (int x = 0; x < state.Width && x < session.Board.Width && x < row.Length; x++)
+                {
+                    var val = session._plugin.NormalizeLegacyPieceValue(state.GameType, row[x]);
+                    session.Board.PieceAt(x, y, session._plugin.ResolvePiece(val));
+                }
             }
         }
 
@@ -275,8 +306,10 @@ public class GameSession
         bool hintsEnabled = true
     )
     {
-        GameType = (!string.IsNullOrWhiteSpace(gameType) ? gameType : "connect4").ToLowerInvariant();
-        Mode = (!string.IsNullOrWhiteSpace(mode) ? mode : "pass-and-play").ToLowerInvariant();
+        string normalizedMode = (!string.IsNullOrWhiteSpace(mode) ? mode : "pass-and-play").Trim().ToLowerInvariant();
+        Mode = normalizedMode is "pass-and-play" or "vs-ai" or "room" or "ai-vs-ai" or "solo" or "daily"
+            ? normalizedMode
+            : "pass-and-play";
         AiDifficulty = (!string.IsNullOrWhiteSpace(aiDifficulty) ? aiDifficulty : "smart").ToLowerInvariant();
         var parsedStance = AlphaBetaSearcher.ParseStance(aiStance);
         AiStance = AlphaBetaSearcher.FormatStance(parsedStance);
@@ -300,19 +333,30 @@ public class GameSession
         {
             Mode = "solo";
         }
+        else if ((Mode == "solo" && !_plugin.SupportsSolo) || (Mode == "daily" && !_plugin.SupportsDaily))
+        {
+            Mode = _plugin.SupportsHeadToHead ? "vs-ai" : "solo";
+        }
 
-        string player1Name = !string.IsNullOrWhiteSpace(p1Name) ? p1Name.Trim() : "Player 1";
-        string player2Name = !string.IsNullOrWhiteSpace(p2Name) ? p2Name.Trim() : 
-            (Mode == "vs-ai" ? (AiDifficulty == "smart" ? "AI (Smart)" : "AI (Easy)") :
+        static string ClampName(string? raw, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return fallback;
+            var trimmed = raw.Trim();
+            return trimmed.Length > 40 ? trimmed[..40] : trimmed;
+        }
+
+        string player1Name = ClampName(p1Name, "Player 1");
+        string player2Fallback = Mode == "vs-ai" ? (AiDifficulty == "smart" ? "AI (Smart)" : "AI (Easy)") :
             (Mode == "ai-vs-ai" ? "AI Bot 2" :
             (Mode == "daily" ? "Daily Challenge" :
-            (Mode == "solo" ? "Solo" : "Player 2"))));
+            (Mode == "solo" ? "Solo" : "Player 2")));
+        string player2Name = ClampName(p2Name, player2Fallback);
 
         IPlayer p1 = Mode == "ai-vs-ai"
             ? GameFactory.CreateAiPlayer(GameType, AiDifficulty, $"{player1Name} (Bot 1)", GameLogic, parsedStance)
             : new WebHumanPlayer(player1Name, Player1Token);
         IPlayer p2 = (Mode == "vs-ai" || Mode == "ai-vs-ai")
-            ? GameFactory.CreateAiPlayer(GameType, AiDifficulty, Mode == "ai-vs-ai" ? "AI Bot 2" : player2Name, GameLogic, parsedStance)
+            ? GameFactory.CreateAiPlayer(GameType, AiDifficulty, player2Name, GameLogic, parsedStance)
             : new WebHumanPlayer(player2Name, Player2Token);
 
         Players.Add(p1);
@@ -345,11 +389,17 @@ public class GameSession
         ));
     }
 
-    private static string GenerateRoomCode()
+    public static string GenerateRoomCode()
     {
         const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        var rnd = new Random();
-        return new string(Enumerable.Repeat(chars, 4).Select(s => s[rnd.Next(s.Length)]).ToArray());
+        Span<byte> bytes = stackalloc byte[4];
+        RandomNumberGenerator.Fill(bytes);
+        var result = new char[4];
+        for (int i = 0; i < 4; i++)
+        {
+            result[i] = chars[bytes[i] % chars.Length];
+        }
+        return new string(result);
     }
 
     private void ResetTurnTimer()
@@ -384,6 +434,16 @@ public class GameSession
     {
         if (TimerSeconds > 0 && Status == "InProgress" && TurnExpiresAt.HasValue && DateTime.UtcNow > TurnExpiresAt.Value)
         {
+            if (Mode == "solo" || Mode == "daily")
+            {
+                Status = "Draw";
+                Winner = null;
+                LastMoveText = "Time expired!";
+                DrawScore++;
+                TurnExpiresAt = null;
+                UpdatedAt = DateTime.UtcNow;
+                return true;
+            }
             var timedOutPlayer = Players[CurrentTurnIndex];
             var otherPlayer = Players[1 - CurrentTurnIndex];
             Status = "Finished";
@@ -407,13 +467,14 @@ public class GameSession
                 return false;
             }
 
-            if (Players.Count >= 2 && Status != "WaitingForPlayer")
+            if (_guestJoined || Status != "WaitingForPlayer")
             {
                 playerToken = string.Empty;
                 return false;
             }
 
             string cleanName = !string.IsNullOrWhiteSpace(guestName) ? guestName.Trim() : "Player 2";
+            if (cleanName.Length > 40) cleanName = cleanName[..40];
             if (Players[1] is WebHumanPlayer existingGuest)
             {
                 existingGuest.Name = cleanName;
@@ -423,12 +484,16 @@ public class GameSession
                 Players[1] = new WebHumanPlayer(cleanName, Player2Token);
                 GameLogic.PlayerPieces.Clear();
                 GameLogic.MapPieces(Players);
-                if (_plugin.ReinitializeOnGuestJoin && MoveCount == 0)
-                {
-                    GameLogic.InitializeBoard(Board);
-                }
             }
+            if (_plugin.ReinitializeOnGuestJoin && MoveCount == 0)
+            {
+                GameLogic.InitializeBoard(Board);
+                MoveHistory.Clear();
+                RecordInitialHistory();
+            }
+            _guestJoined = true;
             Status = "InProgress";
+            GameStartedAt = DateTime.UtcNow;
             playerToken = Player2Token;
             ResetTurnTimer();
             UpdatedAt = DateTime.UtcNow;
@@ -536,8 +601,13 @@ public class GameSession
             }
         }
 
+        if (placements is { Count: > 20 })
+        {
+            return (false, "Too many tile placements.");
+        }
+
         var convertedPlacements = placements?
-            .Where(p => !string.IsNullOrWhiteSpace(p.Letter))
+            .Where(p => p != null && !string.IsNullOrWhiteSpace(p.Letter) && p.Letter.Trim().Length == 1)
             .Select(p => new GameTilePlacement(p.X, p.Y, char.ToUpperInvariant(p.Letter.Trim()[0])))
             .ToList();
 
@@ -595,6 +665,7 @@ public class GameSession
             LastMoveY = actualY;
         }
 
+        var stepIndex = MoveHistory.Count;
         MoveHistory.Add(new MoveStepDto(
             MoveNumber: MoveCount,
             PlayerName: currentPlayer.Name,
@@ -608,12 +679,14 @@ public class GameSession
 
         AdvanceTurn(currentPlayer, allowSinglePlayerKeepTurn: true);
 
+        MoveHistory[stepIndex] = MoveHistory[stepIndex] with { LastMoveText = LastMoveText };
+
         if (Status == "InProgress" && Mode == "vs-ai" && CurrentTurnIndex == 1)
         {
             int guard = 0;
             while (Status == "InProgress" && CurrentTurnIndex == 1 && guard++ < 20)
             {
-                ExecuteAiMove(1);
+                if (!ExecuteAiMove(1)) break;
             }
         }
 
@@ -655,25 +728,31 @@ public class GameSession
 
     public (bool Success, string? Error) StepAiMove()
     {
+        bool shouldNotify = false;
         lock (_lock)
         {
+            shouldNotify = CheckTimerExpiredInternal();
             if (Mode != "ai-vs-ai")
             {
                 return (false, "AI step is only available in AI vs AI mode.");
             }
             if (Status != "InProgress")
             {
-                return (false, "Game is already over.");
+                if (shouldNotify) { }
+                else return (false, "Game is already over.");
             }
-
-            ExecuteAiMove(CurrentTurnIndex);
+            else if (!ExecuteAiMove(CurrentTurnIndex))
+            {
+                return (false, "AI has no legal moves available.");
+            }
             UpdatedAt = DateTime.UtcNow;
+            shouldNotify = true;
         }
-        NotifyChanged();
+        if (shouldNotify) NotifyChanged();
         return (true, null);
     }
 
-    private void ExecuteAiMove(int playerIndex = 1)
+    private bool ExecuteAiMove(int playerIndex = 1)
     {
         var aiPlayer = Players[playerIndex];
         IMove? aiMove = aiPlayer.GetMove(Board);
@@ -681,14 +760,16 @@ public class GameSession
         if (aiMove != null && IsMoveValidForLogic(aiPlayer, aiMove))
         {
             RecordAndApplyAiMove(aiPlayer, aiMove);
-            return;
+            return true;
         }
 
         var fallbackMove = GameFactory.SelectFallbackAiMove(GameType, Board, GameLogic, aiPlayer, IsMoveValidForLogic);
         if (fallbackMove != null && IsMoveValidForLogic(aiPlayer, fallbackMove))
         {
             RecordAndApplyAiMove(aiPlayer, fallbackMove);
+            return true;
         }
+        return false;
     }
 
     private void RecordAndApplyAiMove(IPlayer aiPlayer, IMove move)
@@ -757,11 +838,12 @@ public class GameSession
             LastMoveY = aiY;
         }
 
+        var stepIndex = MoveHistory.Count;
         MoveHistory.Add(new MoveStepDto(
             MoveNumber: MoveCount,
             PlayerName: aiPlayer.Name,
-            X: aiX,
-            Y: aiY,
+            X: LastMoveX,
+            Y: LastMoveY,
             Grid: CloneGrid(Board),
             LastMoveText: LastMoveText
         ));
@@ -769,6 +851,8 @@ public class GameSession
         CheckGameState(aiPlayer);
 
         AdvanceTurn(aiPlayer, allowSinglePlayerKeepTurn: false);
+
+        MoveHistory[stepIndex] = MoveHistory[stepIndex] with { LastMoveText = LastMoveText };
     }
 
     private void SaveSnapshot()
@@ -880,20 +964,37 @@ public class GameSession
                 return (false, "Spectators cannot undo moves.");
             }
 
+            if (!string.IsNullOrEmpty(playerToken) &&
+                !string.Equals(playerToken, Player1Token, StringComparison.Ordinal) &&
+                !string.Equals(playerToken, Player2Token, StringComparison.Ordinal))
+            {
+                return (false, "Invalid player token.");
+            }
+
             if (Mode == "vs-ai")
             {
+                // Pop back to the most recent snapshot where it was the human's turn (index 0)
+                var popped = new List<GameSnapshot>();
                 GameSnapshot? target = null;
-                if (_history.Count >= 2)
+                while (_history.Count > 0)
                 {
-                    _history.Pop();
-                    target = _history.Pop();
-                    if (MoveHistory.Count > 1) MoveHistory.RemoveAt(MoveHistory.Count - 1);
-                    if (MoveHistory.Count > 1) MoveHistory.RemoveAt(MoveHistory.Count - 1);
+                    var snap = _history.Pop();
+                    popped.Add(snap);
+                    if (snap.CurrentTurnIndex == 0)
+                    {
+                        target = snap;
+                        break;
+                    }
                 }
-                else
+                if (target == null)
                 {
-                    target = _history.Pop();
-                    if (MoveHistory.Count > 1) MoveHistory.RemoveAt(MoveHistory.Count - 1);
+                    // Restore stack unchanged if AI made the only opening move
+                    for (int i = popped.Count - 1; i >= 0; i--) _history.Push(popped[i]);
+                    return (false, "No moves to undo.");
+                }
+                for (int i = 0; i < popped.Count && MoveHistory.Count > 1; i++)
+                {
+                    MoveHistory.RemoveAt(MoveHistory.Count - 1);
                 }
                 RestoreSnapshot(target);
             }
@@ -914,31 +1015,53 @@ public class GameSession
     public void SendReaction(string emoji)
     {
         if (string.IsNullOrWhiteSpace(emoji)) return;
-        OnReaction?.Invoke(emoji.Trim());
+        string clean = emoji.Trim();
+        if (clean.Length > 16) clean = clean[..16];
+        var handler = OnReaction;
+        if (handler == null) return;
+        foreach (Action<string> sub in handler.GetInvocationList())
+        {
+            try { sub(clean); } catch { }
+        }
     }
 
     public void SendChat(string sender, string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         string cleanSender = string.IsNullOrWhiteSpace(sender) ? "Player" : sender.Trim();
+        if (cleanSender.Length > 40) cleanSender = cleanSender[..40];
         string cleanText = text.Trim();
         if (cleanText.Length > 80) cleanText = cleanText[..80];
-        OnChat?.Invoke(cleanSender, cleanText);
+        var handler = OnChat;
+        if (handler == null) return;
+        foreach (Action<string, string> sub in handler.GetInvocationList())
+        {
+            try { sub(cleanSender, cleanText); } catch { }
+        }
     }
 
     public void AddPrediction(int playerIndex)
     {
         int p1Pred = 0;
         int p2Pred = 0;
+        bool updated = false;
         lock (_lock)
         {
             if (MoveCount > 6) return;
-            if (playerIndex == 0) Player1Predictions++;
-            else if (playerIndex == 1) Player2Predictions++;
+            if (playerIndex == 0) { Player1Predictions++; updated = true; }
+            else if (playerIndex == 1) { Player2Predictions++; updated = true; }
             p1Pred = Player1Predictions;
             p2Pred = Player2Predictions;
         }
-        OnPrediction?.Invoke(p1Pred, p2Pred);
+        if (!updated) return;
+        var handler = OnPrediction;
+        if (handler != null)
+        {
+            foreach (Action<int, int> sub in handler.GetInvocationList())
+            {
+                try { sub(p1Pred, p2Pred); } catch { }
+            }
+        }
         NotifyChanged();
     }
 
@@ -953,11 +1076,16 @@ public class GameSession
 
     public void DecrementSpectators()
     {
+        bool changed = false;
         lock (_lock)
         {
-            if (SpectatorCount > 0) SpectatorCount--;
+            if (SpectatorCount > 0)
+            {
+                SpectatorCount--;
+                changed = true;
+            }
         }
-        NotifyChanged();
+        if (changed) NotifyChanged();
     }
 
     private void CheckGameState(IPlayer lastPlayer)
@@ -979,9 +1107,10 @@ public class GameSession
         }
 
         var winners = GameLogic.GetWinners(Board, Players).ToList();
-        if (winners.Count >= 1 && (Mode == "daily" || Mode == "solo"))
+        if (winners.Count == 1 && (Mode == "daily" || Mode == "solo"))
         {
             Winner = Players[0].Name;
+            WinnerPlayerIndex = 0;
             Status = "Finished";
             Player1Score++;
             TurnExpiresAt = null;
@@ -993,8 +1122,8 @@ public class GameSession
             var winnerPlayer = winners[0];
             Winner = winnerPlayer.Name;
             Status = "Finished";
-            if (Winner == Players[0].Name) Player1Score++;
-            else if (Winner == Players[1].Name) Player2Score++;
+            if (ReferenceEquals(winnerPlayer, Players[0])) { WinnerPlayerIndex = 0; Player1Score++; }
+            else if (ReferenceEquals(winnerPlayer, Players[1])) { WinnerPlayerIndex = 1; Player2Score++; }
             TurnExpiresAt = null;
             return;
         }
@@ -1021,6 +1150,25 @@ public class GameSession
             DrawScore++;
             TurnExpiresAt = null;
         }
+    }
+
+    public int? WinnerPlayerIndex { get; private set; }
+
+    public bool IsAuthorizedToReset(string? playerToken)
+    {
+        if (string.Equals(playerToken, "spectator", StringComparison.OrdinalIgnoreCase)) return false;
+        if (Mode == "room")
+        {
+            return !string.IsNullOrEmpty(playerToken) &&
+                   (string.Equals(playerToken, Player1Token, StringComparison.Ordinal) ||
+                    string.Equals(playerToken, Player2Token, StringComparison.Ordinal));
+        }
+        if (!string.IsNullOrEmpty(playerToken))
+        {
+            return string.Equals(playerToken, Player1Token, StringComparison.Ordinal) ||
+                   string.Equals(playerToken, Player2Token, StringComparison.Ordinal);
+        }
+        return true;
     }
 
     public void Reset(bool isRematch = false)
@@ -1056,6 +1204,7 @@ public class GameSession
         CurrentTurnIndex = StartingPlayerIndex;
         MoveCount = 0;
         Winner = null;
+        WinnerPlayerIndex = null;
         LastMoveText = null;
         LastMoveX = null;
         LastMoveY = null;
@@ -1063,11 +1212,12 @@ public class GameSession
         Player2Predictions = 0;
         HintsUsed = false;
         HintCount = 0;
+        GameStartedAt = DateTime.UtcNow;
         _history.Clear();
         MoveHistory.Clear();
         RecordInitialHistory();
 
-        Status = Mode == "room" && Players.Count < 2 ? "WaitingForPlayer" : "InProgress";
+        Status = Mode == "room" && !_guestJoined ? "WaitingForPlayer" : "InProgress";
 
         ResetTurnTimer();
 
@@ -1076,7 +1226,7 @@ public class GameSession
             int guard = 0;
             while (Status == "InProgress" && CurrentTurnIndex == 1 && guard++ < 20)
             {
-                ExecuteAiMove(1);
+                if (!ExecuteAiMove(1)) break;
             }
         }
 
@@ -1086,7 +1236,14 @@ public class GameSession
     public string? GetTokenForPlayerName(string? playerName)
     {
         if (string.IsNullOrWhiteSpace(playerName)) return null;
+        // Never leak Wi-Fi room playerTokens via unauthenticated name lookup
+        if (Mode == "room") return null;
         string cleanName = playerName.Trim();
+        if (string.Equals(cleanName, "Solo", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(cleanName, "Daily Challenge", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
         lock (_lock)
         {
             if (Players.Count > 0 && Players[0] is WebHumanPlayer p1 &&
@@ -1094,7 +1251,8 @@ public class GameSession
             {
                 return Player1Token;
             }
-            if (Players.Count > 1 && Players[1] is WebHumanPlayer p2 &&
+            if (Mode != "solo" && Mode != "daily" &&
+                Players.Count > 1 && Players[1] is WebHumanPlayer p2 &&
                 string.Equals(p2.Name?.Trim(), cleanName, StringComparison.OrdinalIgnoreCase))
             {
                 return Player2Token;
@@ -1149,9 +1307,16 @@ public class GameSession
             if (GameLogic is IGameViewStateProvider viewProvider)
             {
                 int? viewerIndex = null;
-                if (Mode == "room" && !string.IsNullOrEmpty(viewerToken))
+                if (Mode == "room")
                 {
-                    viewerIndex = viewerToken == Player1Token ? 0 : (viewerToken == Player2Token ? 1 : -1);
+                    // Fail closed: anonymous/spectator callers see redacted view (-1), never both hands
+                    viewerIndex = !string.IsNullOrEmpty(viewerToken)
+                        ? (viewerToken == Player1Token ? 0 : (viewerToken == Player2Token ? 1 : -1))
+                        : -1;
+                }
+                else if (Mode == "vs-ai" || Mode == "solo" || Mode == "daily")
+                {
+                    viewerIndex = 0;
                 }
                 var viewState = viewProvider.GetViewState(Board, Players, CurrentTurnIndex, viewerIndex);
                 currentPlayerRack = viewState.CurrentPlayerRack?.ToList();
@@ -1246,71 +1411,101 @@ public class GameSession
 
     public (bool Success, string? Error, HintResponseDto? Hint) GetHint(string? playerToken, string? stanceOverride = null)
     {
+        HintResponseDto? dto = null;
+        bool expired = false;
         lock (_lock)
         {
-            if (!HintsEnabled)
+            expired = CheckTimerExpiredInternal();
+            if (!expired)
             {
-                return (false, "Hints are disabled for this game.", null);
-            }
-            if (Status != "InProgress")
-            {
-                return (false, "Game is already over.", null);
-            }
-            if (Mode == "ai-vs-ai" || (Mode == "vs-ai" && CurrentTurnIndex == 1))
-            {
-                return (false, "Wait for your turn before requesting a hint.", null);
-            }
-            if (Mode == "room")
-            {
-                string expectedToken = CurrentTurnIndex == 0 ? Player1Token : Player2Token;
-                if (string.IsNullOrWhiteSpace(playerToken) || playerToken != expectedToken)
+                if (!HintsEnabled)
                 {
-                    return (false, "Not your turn!", null);
+                    return (false, "Hints are disabled for this game.", null);
                 }
+                if (Status == "WaitingForPlayer")
+                {
+                    return (false, "Waiting for Player 2 to join the room.", null);
+                }
+                if (Status != "InProgress")
+                {
+                    return (false, "Game is already over.", null);
+                }
+                if (string.Equals(playerToken, "spectator", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (false, "Spectators cannot request hints.", null);
+                }
+                if (Mode == "ai-vs-ai" || (Mode == "vs-ai" && CurrentTurnIndex == 1))
+                {
+                    return (false, "Wait for your turn before requesting a hint.", null);
+                }
+                if (Mode == "room")
+                {
+                    string expectedToken = CurrentTurnIndex == 0 ? Player1Token : Player2Token;
+                    if (string.IsNullOrWhiteSpace(playerToken) || playerToken != expectedToken)
+                    {
+                        return (false, "Not your turn!", null);
+                    }
+                }
+                else if (!string.IsNullOrEmpty(playerToken) &&
+                         !string.Equals(playerToken, Player1Token, StringComparison.Ordinal) &&
+                         !string.Equals(playerToken, Player2Token, StringComparison.Ordinal))
+                {
+                    return (false, "Invalid player token.", null);
+                }
+
+                var effectiveStance = !string.IsNullOrWhiteSpace(stanceOverride)
+                    ? AlphaBetaSearcher.ParseStance(stanceOverride)
+                    : AlphaBetaSearcher.ParseStance(AiStance);
+                var currentPlayer = Players[CurrentTurnIndex];
+                var result = _plugin.GetHint(Board, GameLogic, currentPlayer, effectiveStance);
+                if (result == null)
+                {
+                    return (false, "No hint available for the current board state.", null);
+                }
+
+                HintsUsed = true;
+                HintCount++;
+                UpdatedAt = DateTime.UtcNow;
+
+                dto = new HintResponseDto(
+                    X: result.X,
+                    Y: result.Y,
+                    ToX: result.ToX,
+                    ToY: result.ToY,
+                    Digit: result.Digit,
+                    Placements: result.Placements?.Select(p => new TilePlacementDto(p.X, p.Y, p.Letter.ToString())).ToList(),
+                    SuggestedText: result.SuggestedText,
+                    IsPass: result.IsPass,
+                    HintType: result.HintType,
+                    Reason: result.Reason ?? "Suggested move.",
+                    Stance: AlphaBetaSearcher.FormatStance(result.Stance)
+                );
             }
-
-            var effectiveStance = !string.IsNullOrWhiteSpace(stanceOverride)
-                ? AlphaBetaSearcher.ParseStance(stanceOverride)
-                : AlphaBetaSearcher.ParseStance(AiStance);
-            var currentPlayer = Players[CurrentTurnIndex];
-            var result = _plugin.GetHint(Board, GameLogic, currentPlayer, effectiveStance);
-            if (result == null)
-            {
-                return (false, "No hint available for the current board state.", null);
-            }
-
-            HintsUsed = true;
-            HintCount++;
-            UpdatedAt = DateTime.UtcNow;
-
-            var dto = new HintResponseDto(
-                X: result.X,
-                Y: result.Y,
-                ToX: result.ToX,
-                ToY: result.ToY,
-                Digit: result.Digit,
-                Placements: result.Placements?.Select(p => new TilePlacementDto(p.X, p.Y, p.Letter.ToString())).ToList(),
-                SuggestedText: result.SuggestedText,
-                IsPass: result.IsPass,
-                HintType: result.HintType,
-                Reason: result.Reason ?? "Suggested move.",
-                Stance: AlphaBetaSearcher.FormatStance(result.Stance)
-            );
-            NotifyChanged();
-            return (true, null, dto);
         }
+        // Always notify outside _lock to prevent AB-BA deadlock with SessionManager._dbLock
+        NotifyChanged();
+        if (expired)
+        {
+            return (false, "Game is already over.", null);
+        }
+        return (true, null, dto);
     }
 
     private void NotifyChanged()
     {
-        OnStateChanged?.Invoke();
+        var handler = OnStateChanged;
+        if (handler == null) return;
+        foreach (Action sub in handler.GetInvocationList())
+        {
+            try { sub(); } catch { }
+        }
     }
 }
 
 public class WebHumanPlayer : IPlayer
 {
     public string Name { get; set; }
-    public string Token { get; }
+    public string Token { get; internal set; }
 
     public WebHumanPlayer(string name, string? token = null)
     {

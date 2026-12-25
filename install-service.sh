@@ -52,8 +52,13 @@ if [ "$ACTION" = "uninstall" ]; then
     systemctl --user disable "$SERVICE_NAME" 2>/dev/null || true
     
     if [ -L "$TARGET_UNIT" ] || [ -f "$TARGET_UNIT" ]; then
-        echo ">> Removing symlink: $TARGET_UNIT"
+        echo ">> Removing unit: $TARGET_UNIT"
         rm -f "$TARGET_UNIT"
+    fi
+    DASHBOARD_LINK="$HOME/.config/containers-dashboard/plugins/boardgame"
+    if [ -L "$DASHBOARD_LINK" ] || [ -f "$DASHBOARD_LINK" ]; then
+        echo ">> Removing dashboard plugin link: $DASHBOARD_LINK"
+        rm -f "$DASHBOARD_LINK"
     fi
     systemctl --user daemon-reload
     echo ">> Service uninstalled successfully."
@@ -67,40 +72,36 @@ export DOTNET_NOLOGO=1
 export DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=1
 export DOTNET_SYSTEM_NET_DISABLEIPV6=1
 
-# 1. Optionally compile/publish Release binary for optimal performance
+# 1. Optionally compile Release solution (stages addons/ and triggers AutoPublishRelease -> publish/)
 if [ "$DO_PUBLISH" -eq 1 ]; then
-    # Locate dotnet binary
-    DOTNET_BIN="dotnet"
     if [ -x "$HOME/.dotnet/dotnet" ]; then
         DOTNET_BIN="$HOME/.dotnet/dotnet"
-    elif [ -x "/var/home/david/.dotnet/dotnet" ]; then
-        DOTNET_BIN="/var/home/david/.dotnet/dotnet"
+    elif command -v dotnet >/dev/null 2>&1; then
+        DOTNET_BIN="$(command -v dotnet)"
     elif [ -x "/home/linuxbrew/.linuxbrew/bin/dotnet" ]; then
         DOTNET_BIN="/home/linuxbrew/.linuxbrew/bin/dotnet"
-    elif [ -x "/var/home/linuxbrew/.linuxbrew/bin/dotnet" ]; then
-        DOTNET_BIN="/var/home/linuxbrew/.linuxbrew/bin/dotnet"
+    else
+        echo "Error: dotnet binary not found" >&2
+        exit 1
     fi
 
-    echo ">> Building BoardGame.Web (Release)..."
-    "$DOTNET_BIN" build "$SCRIPT_DIR/BoardGame/BoardGame.Web/BoardGame.Web.csproj" \
+    echo ">> Building BoardGame solution (Release; stages addons/ and publishes publish/)..."
+    "$DOTNET_BIN" build "$SCRIPT_DIR/BoardGame/BoardGame.sln" \
         -c Release \
         --no-restore
-
-    echo ">> Publishing BoardGame.Web to $SCRIPT_DIR/publish..."
-    "$DOTNET_BIN" publish "$SCRIPT_DIR/BoardGame/BoardGame.Web/BoardGame.Web.csproj" \
-        -c Release \
-        -o "$SCRIPT_DIR/publish" \
-        --no-build
 fi
 
 # 2. Ensure target user directory exists
 mkdir -p "$TARGET_DIR"
 
-# 3. Create or update symlink
-echo ">> Symlinking:"
-echo "   Source: $SOURCE_UNIT"
-echo "   Target: $TARGET_UNIT"
-ln -sfn "$SOURCE_UNIT" "$TARGET_UNIT"
+# 3. Render portable unit template into user systemd directory (remove old symlink first)
+echo ">> Rendering unit file:"
+echo "   Template: $SOURCE_UNIT"
+echo "   Target:   $TARGET_UNIT"
+if [ -L "$TARGET_UNIT" ]; then
+    rm -f "$TARGET_UNIT"
+fi
+sed "s|@WORKDIR@|$SCRIPT_DIR|g" "$SOURCE_UNIT" > "$TARGET_UNIT"
 mkdir -p "$HOME/.config/containers-dashboard/plugins"
 ln -sfn "$SCRIPT_DIR/dashboard-plugin" "$HOME/.config/containers-dashboard/plugins/boardgame"
 
@@ -111,7 +112,7 @@ systemctl --user daemon-reload
 echo "=========================================================="
 echo " ✅ Successfully installed $SERVICE_NAME"
 echo "=========================================================="
-echo " Symlink: $TARGET_UNIT -> $SOURCE_UNIT"
+echo " Unit: $TARGET_UNIT (WorkingDirectory=$SCRIPT_DIR)"
 echo ""
 
 if [ "$AUTO_START" -eq 1 ]; then

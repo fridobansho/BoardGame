@@ -35,6 +35,19 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.Dominoes
         public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) =>
             new SmartDominoesPlayer(name, gameLogic as DominoesLogic);
 
+        protected override IPlayer CreateHintAiPlayer(IGameLogic gameLogic, IPlayer player, BoardGame.Library.Enumerations.AiStance stance)
+        {
+            var ai = new SmartDominoesPlayer(player?.Name ?? "Hint", gameLogic as DominoesLogic)
+            {
+                Stance = stance
+            };
+            if (gameLogic is DominoesLogic dl && player != null && dl.PlayerPieces.TryGetValue(player, out var piece))
+            {
+                ai.PlayerIndexOverride = piece.Value == "B" ? 1 : 0;
+            }
+            return ai;
+        }
+
         public override bool TryParseMove(
             GameMoveInput input,
             IBoard board,

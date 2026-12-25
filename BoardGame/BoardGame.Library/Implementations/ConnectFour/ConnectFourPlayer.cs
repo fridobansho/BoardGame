@@ -36,7 +36,7 @@ namespace BoardGame.Library.Implementations.ConnectFour
                 }
             }
 
-            if (validCols.Count == 0) return new Location(0, 0);
+            if (validCols.Count == 0) return new Location(-1, -1);
 
             IPiece myPiece;
             if (!string.IsNullOrEmpty(AssignedSymbol))
@@ -138,12 +138,6 @@ namespace BoardGame.Library.Implementations.ConnectFour
             }
 
             // 3. Depth-5 Alpha-Beta search with center-column move ordering & stance weights
-            var orderedCols = new List<int>();
-            foreach (var col in columnPreference)
-            {
-                if (validCols.Contains(col)) orderedCols.Add(col);
-            }
-
             int searchDepth = board.Width * board.Height <= 42 ? 5 : 4;
             var (bestCol, _) = AlphaBetaSearcher.FindBestMove<IBoard, int>(
                 sim,

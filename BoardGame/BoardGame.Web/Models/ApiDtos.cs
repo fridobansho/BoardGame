@@ -74,7 +74,8 @@ public record JoinRoomRequest(
 );
 
 public record ResetRequest(
-    bool? IsRematch = false
+    bool? IsRematch = false,
+    string? PlayerToken = null
 );
 
 public record ReactionRequest(

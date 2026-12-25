@@ -43,17 +43,38 @@ namespace BoardGame.Library.Implementations.ConnectFour
 
         public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
         {
+            string variant = options.Variant is "connect5" or "misere" ? options.Variant : "standard";
             int width = options.CustomWidth is >= 4 and <= 10 ? options.CustomWidth.Value : 7;
             int height = options.CustomHeight is >= 4 and <= 10 ? options.CustomHeight.Value : 6;
             var board = new Board(width, height);
             var logic = new ConnectFourLogic
             {
-                TargetLength = options.Variant == "connect5" ? 5 : 4,
-                IsMisere = options.Variant == "misere"
+                TargetLength = variant == "connect5" ? 5 : 4,
+                IsMisere = variant == "misere"
             };
-            return (options.Variant, board, logic);
+            return (variant, board, logic);
         }
 
-        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) => new ConnectFourPlayer(name);
+        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic)
+        {
+            var ai = new ConnectFourPlayer(name);
+            if (gameLogic is ConnectFourLogic c4)
+            {
+                ai.TargetLength = c4.TargetLength;
+                ai.IsMisere = c4.IsMisere;
+            }
+            return ai;
+        }
+
+        protected override IPlayer CreateHintAiPlayer(IGameLogic gameLogic, IPlayer player, Enumerations.AiStance stance)
+        {
+            var ai = (ConnectFourPlayer)CreateSmartAiPlayer(player?.Name ?? "Hint", gameLogic);
+            ai.Stance = stance;
+            if (gameLogic is ConnectFourLogic c4 && player != null && c4.PlayerPieces.TryGetValue(player, out var piece))
+            {
+                ai.AssignedSymbol = piece.Value;
+            }
+            return ai;
+        }
     }
 }

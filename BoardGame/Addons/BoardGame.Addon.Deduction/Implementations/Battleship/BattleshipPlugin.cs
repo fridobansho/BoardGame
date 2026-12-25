@@ -35,6 +35,19 @@ namespace BoardGame.Addon.Deduction.Implementations.Battleship
         public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) =>
             new SmartBattleshipPlayer(name, gameLogic as BattleshipLogic);
 
+        protected override IPlayer CreateHintAiPlayer(IGameLogic gameLogic, IPlayer player, BoardGame.Library.Enumerations.AiStance stance)
+        {
+            var ai = new SmartBattleshipPlayer(player?.Name ?? "Hint", gameLogic as BattleshipLogic)
+            {
+                Stance = stance
+            };
+            if (gameLogic is BattleshipLogic bl && player != null && bl.PlayerPieces.TryGetValue(player, out var piece))
+            {
+                ai.PlayerIndexOverride = piece.Value == "B" ? 1 : 0;
+            }
+            return ai;
+        }
+
         public override string GetInvalidMoveMessage(string variant) => "Already fired at that coordinate.";
     }
 }

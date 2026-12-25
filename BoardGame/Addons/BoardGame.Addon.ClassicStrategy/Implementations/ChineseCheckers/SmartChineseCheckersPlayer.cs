@@ -2,11 +2,12 @@ namespace BoardGame.Addon.ClassicStrategy.Implementations.ChineseCheckers
 {
     using System;
     using System.Linq;
+    using BoardGame.Library.Enumerations;
     using BoardGame.Library.Implementations;
     using BoardGame.Library.Interfaces;
 
     /// <summary>Heuristic AI for Chinese Checkers prioritizing forward advancement and goal occupancy.</summary>
-    public sealed class SmartChineseCheckersPlayer : IPlayer
+    public sealed class SmartChineseCheckersPlayer : IStanceAwarePlayer
     {
         public SmartChineseCheckersPlayer(string name)
         {
@@ -14,23 +15,24 @@ namespace BoardGame.Addon.ClassicStrategy.Implementations.ChineseCheckers
         }
 
         public string Name { get; }
+        public AiStance Stance { get; set; } = AiStance.Neutral;
         internal string AssignedSymbol { get; set; } = BlackPiece.Black.Value;
         internal bool IsFastVariant { get; set; }
 
         public ILocation GetMove(IBoard board)
         {
-            if (board == null) return new Location(0, 0);
+            if (board == null) return new Location(-1, -1);
             var logic = new ChineseCheckersLogic { IsFastVariant = IsFastVariant };
             var dummyOther = new RandomAiPlayer("Opp", logic);
             bool isBlack = AssignedSymbol == BlackPiece.Black.Value;
             logic.MapPieces(isBlack ? new IPlayer[] { this, dummyOther } : new IPlayer[] { dummyOther, this });
-            return GetBestMove(board, logic, this) as ILocation ?? new Location(0, 0);
+            return GetBestMove(board, logic, this) as ILocation ?? new Location(-1, -1);
         }
 
         public IMove GetBestMove(IBoard board, ChineseCheckersLogic logic, IPlayer self)
         {
             var legal = logic.GetLegalMoves(board, self).OfType<PieceMove>().ToList();
-            if (legal.Count == 0) return new Location(0, 0);
+            if (legal.Count == 0) return null;
 
             bool isBlack = logic.GetPiece(self).Value == BlackPiece.Black.Value;
             PieceMove best = legal[0];

@@ -69,6 +69,7 @@ namespace BoardGame.Library.Implementations
                 _writer.Write("\x1b[?1049l");
                 _writer.Flush();
                 _inAlternateScreen = false;
+                _previousLineCount = 0;
             }
         }
 
@@ -110,6 +111,12 @@ namespace BoardGame.Library.Implementations
                 _writer.Write($"\x1b[2K{lines[i]}\n");
             }
 
+            if (lines.Length < _previousLineCount)
+            {
+                // Clear leftover lines when a board shrinks in height
+                _writer.Write("\x1b[J");
+            }
+
             _previousLineCount = lines.Length;
             _writer.Flush();
         }
@@ -133,6 +140,7 @@ namespace BoardGame.Library.Implementations
             if (_cursorHidden)
             {
                 _writer.Write("\x1b[?25h");
+                _writer.Flush();
                 _cursorHidden = false;
             }
         }

@@ -48,6 +48,7 @@ export default {
     supportsSolo: true,
     supportsHeadToHead: false,
     supportsAiVsAi: false,
+    isScoredGame: true,
     defaultWidth: 7,
     defaultHeight: 1,
     aliases: ['solitaire'],
@@ -81,7 +82,7 @@ export default {
       const st = s.customState;
       if (req.toX == null) {
         if (st.stock.length === 0 && st.waste.length === 0) return { valid: false, error: 'Stock and waste are empty.' };
-        return { valid: true, move: { type: 'loc', x: 0, y: 0 } };
+        return { valid: true, move: { type: 'loc', x: 0, y: 0 }, actualX: 0, actualY: 0, moveText: `${playerName} drew from stock` };
       }
       let cards = [];
       if (req.x === 1) {
@@ -102,11 +103,11 @@ export default {
         if (cards.length !== 1) return { valid: false, error: 'Only single cards can move to foundations.' };
         const fIdx = (req.toY != null && req.toY >= 0 && req.toY < 4) ? req.toY : parseCard(cards[0]).suitIndex;
         if (!canMoveToFoundation(st, cards[0], fIdx)) return { valid: false, error: 'Cannot place on foundation.' };
-        return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: 2, toY: fIdx } };
+        return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: 2, toY: fIdx }, actualX: 2, actualY: fIdx, moveText: `${playerName} moved card to foundation` };
       }
       if (req.toX >= 3 && req.toX <= 9 && req.toX !== req.x) {
         if (!canMoveToTableau(st, cards[0], req.toX - 3)) return { valid: false, error: 'Cannot place on tableau column.' };
-        return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: req.toX, toY: req.toY ?? 0 } };
+        return { valid: true, move: { type: 'piece', fromX: req.x, fromY: req.y, toX: req.toX, toY: req.toY ?? 0 }, actualX: req.toX, actualY: req.toY ?? 0, moveText: `${playerName} moved card to column ${req.toX - 2}` };
       }
       return { valid: false, error: 'Invalid destination.' };
     },
@@ -143,7 +144,7 @@ export default {
           if (move.fromX === 1) st.score += 5;
         }
       }
-      s.player1GamePoints = st.score;
+      s.p1GamePoints = st.score;
       for (let x = 0; x < 7; x++) s.grid[0][x] = st.tableau[x][st.tableau[x].length - 1] || ' ';
     },
     getWinners(s) {
@@ -174,7 +175,10 @@ export default {
       for (let d = 0; d < 7; d++) {
         if (valid(1, 0, 3 + d, 0)) return { x: 1, y: 0, toX: 3 + d, toY: 0, hintType: 'solve', reason: `Play Waste card onto column ${d + 1}.`, stance: stance || 'neutral' };
       }
-      return { x: 0, y: 0, hintType: 'solve', reason: 'Draw from the Stock pile.', stance: stance || 'neutral' };
+      if (st.stock.length > 0 || st.waste.length > 0) {
+        return { x: 0, y: 0, hintType: 'solve', reason: 'Draw from the Stock pile.', stance: stance || 'neutral' };
+      }
+      return null;
     }
   },
   render(session, ctx) {

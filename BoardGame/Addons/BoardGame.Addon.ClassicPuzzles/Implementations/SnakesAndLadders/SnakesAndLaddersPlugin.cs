@@ -69,6 +69,10 @@ namespace BoardGame.Library.Implementations.SnakesAndLadders
             int pos = 1;
             if (gameLogic is SnakesAndLaddersLogic snl)
             {
+                if (snl.P1Pos >= SnakesAndLaddersLogic.WinningSquare || snl.P2Pos >= SnakesAndLaddersLogic.WinningSquare)
+                {
+                    return null;
+                }
                 bool isP1 = snl.PlayerPieces.Count > 0 && player != null && snl.PlayerPieces.TryGetValue(player, out var piece) && piece.Value == "P1";
                 pos = isP1 ? snl.P1Pos : snl.P2Pos;
             }

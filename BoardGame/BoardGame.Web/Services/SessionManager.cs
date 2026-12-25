@@ -3,6 +3,7 @@ namespace BoardGame.Web.Services;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
+using BoardGame.Library.Implementations;
 using BoardGame.Library.Interfaces;
 using BoardGame.Web.Models;
 using Microsoft.Data.Sqlite;
@@ -14,6 +15,8 @@ public class SessionManager : IDisposable
     private readonly Timer _timerCheck;
     private readonly string _connectionString;
     private readonly object _dbLock = new();
+    private bool _disposed;
+    private int _evictionCounter;
 
     public event Action<string, GameSession, string>? OnPlayerSessionChanged;
 
@@ -24,16 +27,59 @@ public class SessionManager : IDisposable
         InitializeDatabase();
         LoadSessions();
 
-        _timerCheck = new Timer(_ =>
+        _timerCheck = new Timer(_ => OnTimerTick(), null, TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan);
+    }
+
+    private void OnTimerTick()
+    {
+        if (_disposed) return;
+        try
         {
             foreach (var session in _sessions.Values)
             {
                 if (session.Status == "InProgress" && session.TimerSeconds > 0)
                 {
-                    session.CheckTimerExpired();
+                    try { session.CheckTimerExpired(); }
+                    catch (Exception ex) { Console.Error.WriteLine($"[SessionManager] Timer error on {session.Id}: {ex.Message}"); }
                 }
             }
-        }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
+            if (++_evictionCounter >= 300)
+            {
+                _evictionCounter = 0;
+                EvictStaleSessions();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[SessionManager] Timer loop error: {ex.Message}");
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                try { _timerCheck.Change(TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan); }
+                catch (ObjectDisposedException) { }
+            }
+        }
+    }
+
+    private void EvictStaleSessions()
+    {
+        var cutoff = DateTime.UtcNow.AddHours(-24);
+        foreach (var kvp in _sessions.ToArray())
+        {
+            if (kvp.Value.UpdatedAt < cutoff)
+            {
+                if (_sessions.TryRemove(kvp.Key, out var removed))
+                {
+                    if (_roomCodeToSessionId.TryGetValue(removed.RoomCode, out var mapped) && mapped == removed.Id)
+                    {
+                        _roomCodeToSessionId.TryRemove(removed.RoomCode, out _);
+                    }
+                }
+            }
+        }
     }
 
     public GameSession CreateSession(
@@ -51,12 +97,19 @@ public class SessionManager : IDisposable
         bool hintsEnabled = true
     )
     {
+        string roomCode = GameSession.GenerateRoomCode();
+        for (int attempt = 0; attempt < 25 && _roomCodeToSessionId.ContainsKey(roomCode); attempt++)
+        {
+            roomCode = GameSession.GenerateRoomCode();
+        }
+
         var session = new GameSession(
             gameType,
             mode,
             aiDifficulty,
             p1Name,
             p2Name,
+            customRoomCode: roomCode,
             isPublic: isPublic,
             customWidth: customWidth,
             customHeight: customHeight,
@@ -70,16 +123,21 @@ public class SessionManager : IDisposable
         session.OnStateChanged += () => SaveSession(session);
         SaveSession(session);
 
-        if (session.Players.Count > 0 && session.Players[0] is WebHumanPlayer p1)
+        // Do not broadcast Wi-Fi room tokens or generic Solo/Daily placeholders via name-based events
+        if (session.Mode != "room")
         {
-            NotifyPlayerSessionChanged(p1.Name, session, session.Player1Token);
-        }
-        if (session.Players.Count > 1 && session.Players[1] is WebHumanPlayer p2 && session.Mode != "room")
-        {
-            var p1NameTrimmed = (session.Players[0] as WebHumanPlayer)?.Name?.Trim();
-            if (!string.Equals(p1NameTrimmed, p2.Name?.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (session.Players.Count > 0 && session.Players[0] is WebHumanPlayer p1)
             {
-                NotifyPlayerSessionChanged(p2.Name, session, session.Player2Token);
+                NotifyPlayerSessionChanged(p1.Name, session, session.Player1Token);
+            }
+            if (session.Players.Count > 1 && session.Players[1] is WebHumanPlayer p2 &&
+                session.Mode != "solo" && session.Mode != "daily")
+            {
+                var p1NameTrimmed = (session.Players[0] as WebHumanPlayer)?.Name?.Trim();
+                if (!string.Equals(p1NameTrimmed, p2.Name?.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    NotifyPlayerSessionChanged(p2.Name, session, session.Player2Token);
+                }
             }
         }
 
@@ -89,7 +147,18 @@ public class SessionManager : IDisposable
     public void NotifyPlayerSessionChanged(string? playerName, GameSession session, string playerToken)
     {
         if (string.IsNullOrWhiteSpace(playerName)) return;
-        OnPlayerSessionChanged?.Invoke(playerName.Trim(), session, playerToken);
+        string trimmed = playerName.Trim();
+        if (string.Equals(trimmed, "Solo", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "Daily Challenge", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        var handler = OnPlayerSessionChanged;
+        if (handler == null) return;
+        foreach (Action<string, GameSession, string> sub in handler.GetInvocationList())
+        {
+            try { sub(trimmed, session, playerToken); } catch { }
+        }
     }
 
     private void InitializeDatabase()
@@ -100,6 +169,9 @@ public class SessionManager : IDisposable
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = """
+                PRAGMA journal_mode=WAL;
+                PRAGMA synchronous=NORMAL;
+                PRAGMA busy_timeout=5000;
                 CREATE TABLE IF NOT EXISTS sessions (
                     id TEXT PRIMARY KEY,
                     room_code TEXT NOT NULL,
@@ -117,6 +189,8 @@ public class SessionManager : IDisposable
                     puzzle_date TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE INDEX IF NOT EXISTS idx_leaderboard_game_mode ON leaderboard (game_type, mode, score DESC, duration_seconds ASC);
+                CREATE INDEX IF NOT EXISTS idx_leaderboard_player_nocase ON leaderboard (player_name COLLATE NOCASE);
                 """;
             cmd.ExecuteNonQuery();
         }
@@ -129,7 +203,7 @@ public class SessionManager : IDisposable
             using var conn = new SqliteConnection(_connectionString);
             conn.Open();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT data FROM sessions;";
+            cmd.CommandText = "SELECT data FROM sessions ORDER BY updated_at ASC;";
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
@@ -145,9 +219,9 @@ public class SessionManager : IDisposable
                         session.OnStateChanged += () => SaveSession(session);
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Skip corrupted/incompatible session rows
+                    Console.Error.WriteLine($"[SessionManager] Skipping corrupted session row: {ex.Message}");
                 }
             }
         }
@@ -163,6 +237,10 @@ public class SessionManager : IDisposable
                 var json = JsonSerializer.Serialize(persisted);
                 using var conn = new SqliteConnection(_connectionString);
                 conn.Open();
+                using var pragma = conn.CreateCommand();
+                pragma.CommandText = "PRAGMA busy_timeout=5000;";
+                pragma.ExecuteNonQuery();
+
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = """
                     INSERT INTO sessions (id, room_code, data, updated_at)
@@ -182,29 +260,45 @@ public class SessionManager : IDisposable
                 {
                     RecordLeaderboardEntryInternal(conn, session);
                 }
+                else if (session.Status == "InProgress" && session.Mode != "daily")
+                {
+                    // Remove any stale leaderboard row if a winning move was undone back to InProgress
+                    using var delCmd = conn.CreateCommand();
+                    delCmd.CommandText = "DELETE FROM leaderboard WHERE entry_key = $entryKey;";
+                    delCmd.Parameters.AddWithValue("$entryKey", $"{session.Id}_g{session.GameNumber}");
+                    delCmd.ExecuteNonQuery();
+                }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore persistence errors to keep gameplay responsive
+            Console.Error.WriteLine($"[SessionManager] Failed to persist session {session.Id}: {ex.Message}");
         }
     }
 
     private static void RecordLeaderboardEntryInternal(SqliteConnection conn, GameSession session)
     {
-        string playerName = session.Winner!;
-        int durationSeconds = Math.Max(1, (int)Math.Round((DateTime.UtcNow - session.CreatedAt).TotalSeconds));
-        int score = CalculateWinnerScore(session);
-        string puzzleDate = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (session.Mode == "ai-vs-ai") return;
+        IPlayer? winnerPlayer = session.WinnerPlayerIndex is >= 0 and < 2 && session.WinnerPlayerIndex.Value < session.Players.Count
+            ? session.Players[session.WinnerPlayerIndex.Value]
+            : session.Players.FirstOrDefault(p => string.Equals(p.Name, session.Winner, StringComparison.Ordinal));
+        // Only record human winners on the leaderboard (exclude AI bots and Solo/Daily Challenge placeholders)
+        if (winnerPlayer is not WebHumanPlayer) return;
+        if (session.Mode is "solo" or "daily" && session.WinnerPlayerIndex == 1) return;
+
+        string playerName = winnerPlayer.Name;
+        int durationSeconds = Math.Max(1, (int)Math.Round((DateTime.UtcNow - session.GameStartedAt).TotalSeconds));
+        int score = CalculateWinnerScore(session, winnerPlayer);
+        string puzzleDate = session.PuzzleDate;
 
         string entryKey = $"{session.Id}_g{session.GameNumber}";
-        if (session.GameType == "wordle" && session.Mode == "daily")
+        if (session.Mode == "daily")
         {
             if (session.GameNumber > 1)
             {
                 return;
             }
-            entryKey = $"daily_wordle_{puzzleDate}_{playerName.Trim().ToLowerInvariant()}";
+            entryKey = $"daily_{session.GameType}_{puzzleDate}_{playerName.Trim().ToLowerInvariant()}";
         }
 
         using var cmd = conn.CreateCommand();
@@ -228,9 +322,9 @@ public class SessionManager : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    private static int CalculateWinnerScore(GameSession session)
+    private static int CalculateWinnerScore(GameSession session, IPlayer? winnerPlayer)
     {
-        var winnerPlayer = session.Players.FirstOrDefault(p => string.Equals(p.Name, session.Winner, StringComparison.Ordinal));
+        winnerPlayer ??= session.Players.FirstOrDefault(p => string.Equals(p.Name, session.Winner, StringComparison.Ordinal));
         if (session.GameLogic is IScoredGameLogic scored && winnerPlayer != null)
         {
             return scored.GetScore(winnerPlayer);
@@ -256,11 +350,18 @@ public class SessionManager : IDisposable
         return Math.Max(10, 200 - session.MoveCount * 2);
     }
 
+    private static string NormalizeGameTypeFilter(string gameType)
+    {
+        string raw = gameType.Trim().ToLowerInvariant();
+        return GamePluginRegistry.Default.TryGetPlugin(raw, out var plugin) ? plugin.GameType : raw;
+    }
+
     public List<LeaderboardEntryDto> GetLeaderboard(string? gameType = null, string? mode = null, int limit = 25)
     {
         var list = new List<LeaderboardEntryDto>();
         bool filterGame = !string.IsNullOrWhiteSpace(gameType) && !string.Equals(gameType, "all", StringComparison.OrdinalIgnoreCase);
         bool filterMode = !string.IsNullOrWhiteSpace(mode) && !string.Equals(mode, "all", StringComparison.OrdinalIgnoreCase);
+        string? normalizedGame = filterGame ? NormalizeGameTypeFilter(gameType!) : null;
 
         string whereClause = "";
         if (filterGame && filterMode)
@@ -277,9 +378,7 @@ public class SessionManager : IDisposable
         }
 
         bool isPuzzleOrder = string.Equals(mode, "daily", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(gameType, "sudoku", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(gameType, "wordle", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(gameType, "minesweeper", StringComparison.OrdinalIgnoreCase);
+            || normalizedGame is "sudoku" or "wordle" or "minesweeper" or "mastermind" or "klondike" or "freecell" or "spider" or "mahjong";
 
         string orderClause = isPuzzleOrder
             ? "ORDER BY score DESC, duration_seconds ASC, moves ASC"
@@ -297,7 +396,7 @@ public class SessionManager : IDisposable
                 {orderClause}
                 LIMIT $limit;
                 """;
-            if (filterGame) cmd.Parameters.AddWithValue("$gameType", gameType!.Trim().ToLowerInvariant());
+            if (filterGame) cmd.Parameters.AddWithValue("$gameType", normalizedGame!);
             if (filterMode) cmd.Parameters.AddWithValue("$mode", mode!.Trim().ToLowerInvariant());
             cmd.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 100));
 
@@ -327,6 +426,7 @@ public class SessionManager : IDisposable
     {
         var list = new List<PlayerStandingDto>();
         bool filterGame = !string.IsNullOrWhiteSpace(gameType) && !string.Equals(gameType, "all", StringComparison.OrdinalIgnoreCase);
+        string? normalizedGame = filterGame ? NormalizeGameTypeFilter(gameType!) : null;
         string whereClause = filterGame ? "WHERE game_type = $gameType" : "";
 
         lock (_dbLock)
@@ -335,18 +435,18 @@ public class SessionManager : IDisposable
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = $"""
-                SELECT player_name,
+                SELECT MIN(player_name),
                        COUNT(*) AS wins,
                        MAX(score) AS best_score,
                        SUM(score) AS total_score,
                        MIN(duration_seconds) AS fastest_sec
                 FROM leaderboard
                 {whereClause}
-                GROUP BY player_name
+                GROUP BY player_name COLLATE NOCASE
                 ORDER BY wins DESC, total_score DESC, fastest_sec ASC
                 LIMIT $limit;
                 """;
-            if (filterGame) cmd.Parameters.AddWithValue("$gameType", gameType!.Trim().ToLowerInvariant());
+            if (filterGame) cmd.Parameters.AddWithValue("$gameType", normalizedGame!);
             cmd.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 50));
 
             using var reader = cmd.ExecuteReader();
@@ -425,6 +525,7 @@ public class SessionManager : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _timerCheck.Dispose();
     }
 }

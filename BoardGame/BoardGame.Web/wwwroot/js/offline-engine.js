@@ -117,6 +117,7 @@ function initializeGameBoard(s) {
   s.p1GamePoints = 0;
   s.p2GamePoints = 0;
   s.custom = {};
+  s.customState = null;
   const plugin = getGamePlugin(s.gameType);
   if (typeof plugin.engine.initializeBoard === 'function') {
     plugin.engine.initializeBoard(s);
@@ -312,6 +313,7 @@ export class OfflineSessionManager {
       p1GamePoints: s.p1GamePoints,
       p2GamePoints: s.p2GamePoints,
       custom: deepCloneCustomState(s.custom),
+      customState: s.customState ? deepCloneCustomState(s.customState) : null,
       player1Score: s.player1Score,
       player2Score: s.player2Score,
       drawScore: s.drawScore
@@ -330,6 +332,7 @@ export class OfflineSessionManager {
     s.p1GamePoints = snap.p1GamePoints;
     s.p2GamePoints = snap.p2GamePoints;
     s.custom = deepCloneCustomState(snap.custom);
+    s.customState = snap.customState ? deepCloneCustomState(snap.customState) : null;
     s.player1Score = snap.player1Score;
     s.player2Score = snap.player2Score;
     s.drawScore = snap.drawScore;
@@ -574,6 +577,7 @@ export class OfflineSessionManager {
     s.lastMoveY = null;
     s.hintsUsed = false;
     s.hintCount = 0;
+    s.gameStartedAt = new Date().toISOString();
     s.undoStack = [];
     s.moveHistory = [{
       moveNumber: 0,
@@ -675,7 +679,7 @@ export class OfflineSessionManager {
     }
 
     const winners = this._getWinners(s);
-    if (winners.length >= 1 && (s.mode === 'daily' || s.mode === 'solo')) {
+    if (winners.length === 1 && (s.mode === 'daily' || s.mode === 'solo')) {
       s.winner = s.player1Name;
       s.status = 'Finished';
       s.player1Score++;
@@ -835,7 +839,7 @@ export class OfflineSessionManager {
     }
     if (this.leaderboard.some(e => e.entryKey === entryKey)) return;
 
-    const createdMs = Date.parse(s.createdAt) || Date.now();
+    const createdMs = Date.parse(s.gameStartedAt || s.createdAt) || Date.now();
     const durationSeconds = Math.max(1, Math.round((Date.now() - createdMs) / 1000));
     const score = this._calculateWinnerScore(s);
 

@@ -2,6 +2,7 @@ namespace BoardGame.Library.Implementations.Sudoku
 {
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.Linq;
     using Interfaces;
 
@@ -14,8 +15,6 @@ namespace BoardGame.Library.Implementations.Sudoku
         private readonly int[,] _solution = new int[DefaultSize, DefaultSize];
         private readonly Dictionary<IPlayer, int> _scores = new();
 
-        internal static SudokuLogic LastInitializedLogic { get; private set; }
-
         public IDictionary<IPlayer, IPiece> PlayerPieces { get; private set; }
 
         public SudokuLogic(int? seed = null, int emptyCells = 40)
@@ -27,13 +26,27 @@ namespace BoardGame.Library.Implementations.Sudoku
 
         public static int GetDailySeed(DateTime? utcDate = null)
         {
-            var dt = utcDate ?? DateTime.UtcNow;
-            return int.Parse(dt.ToString("yyyyMMdd"));
+            return GetDailySeed(utcDate, emptyCells: 40);
         }
 
-        public static SudokuLogic CreateDaily(DateTime? utcDate = null)
+        public static int GetDailySeed(DateTime? utcDate, int emptyCells)
         {
-            return new SudokuLogic(GetDailySeed(utcDate), emptyCells: 40);
+            var dt = utcDate ?? DateTime.UtcNow;
+            int dateKey = int.Parse(dt.ToString("yyyyMMdd", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            // FNV-1a mix so consecutive dates map to well-distributed seeds
+            unchecked
+            {
+                uint hash = 2166136261u;
+                hash = (hash ^ (uint)dateKey) * 16777619u;
+                hash = (hash ^ (uint)emptyCells) * 16777619u;
+                hash ^= hash >> 16;
+                return (int)(hash & 0x7FFFFFFFu);
+            }
+        }
+
+        public static SudokuLogic CreateDaily(DateTime? utcDate = null, int emptyCells = 40)
+        {
+            return new SudokuLogic(GetDailySeed(utcDate, emptyCells), emptyCells: emptyCells);
         }
 
         public int GetScore(IPlayer player)
@@ -98,8 +111,6 @@ namespace BoardGame.Library.Implementations.Sudoku
                 PlayerPieces[p] = new Piece($"P{idx++}");
                 _scores[p] = 0;
             }
-
-            LastInitializedLogic = this;
         }
 
         private static void ValidatePlayers(IEnumerable<IPlayer> players)
@@ -158,8 +169,6 @@ namespace BoardGame.Library.Implementations.Sudoku
             {
                 _scores[p] = 0;
             }
-
-            LastInitializedLogic = this;
         }
 
         private static int[] BuildGroupedOrder(Random rng)
@@ -373,16 +382,13 @@ namespace BoardGame.Library.Implementations.Sudoku
 
         public bool ApplyMove(IBoard board, IPlayer player, IMove move)
         {
-            if (!(move is SudokuMove sm)) return false;
+            if (player == null || move is not SudokuMove sm) return false;
             if (!IsValidMoveInternal(board, sm)) return false;
 
             board.PieceAt(sm.X, sm.Y, new Piece(sm.Digit.ToString()));
 
             int earned = CalculatePlacementPoints(board, sm.X, sm.Y);
-            if (player != null)
-            {
-                _scores[player] = GetScore(player) + earned;
-            }
+            _scores[player] = GetScore(player) + earned;
 
             return true;
         }
@@ -467,11 +473,6 @@ namespace BoardGame.Library.Implementations.Sudoku
             int s1 = GetScore(list[0]);
             int s2 = GetScore(list[1]);
 
-            if (s1 == 0 && s2 == 0)
-            {
-                return new[] { list[0] };
-            }
-
             if (s1 > s2) return new[] { list[0] };
             if (s2 > s1) return new[] { list[1] };
             return list;
@@ -502,7 +503,7 @@ namespace BoardGame.Library.Implementations.Sudoku
                     for (int x = 0; x < DefaultSize; x++)
                     {
                         char c = sol[y * DefaultSize + x];
-                        if (c >= '0' && c <= '9')
+                        if (c >= '1' && c <= '9')
                         {
                             _solution[x, y] = c - '0';
                         }

@@ -28,6 +28,7 @@ import {
   normalizeServerBase,
   shouldForceOffline as checkForceOffline,
   isOfflineSession,
+  isEmbeddedOfflineHost,
   buildApiUrl,
   isAndroidBrowser,
   formatBytes,
@@ -303,6 +304,14 @@ import {
     }
   }
 
+  let settingsPreviewBackup = null;
+  let cardSelection = null;
+  let bgSelectedFrom = null;
+  let ccSelection = null;
+  let mahjongSelection = null;
+  let mmDraft = null;
+  let mmDraftRow = null;
+
   const { renderBoard } = createBoardRenderer({
     get boardContainer() { return boardContainer; },
     get isSpectator() { return isSpectator; },
@@ -325,6 +334,18 @@ import {
     set highlightedSudokuDigit(v) { highlightedSudokuDigit = v; },
     get activeHint() { return activeHint; },
     set activeHint(v) { activeHint = v; },
+    get cardSelection() { return cardSelection; },
+    set cardSelection(v) { cardSelection = v; },
+    get bgSelectedFrom() { return bgSelectedFrom; },
+    set bgSelectedFrom(v) { bgSelectedFrom = v; },
+    get ccSelection() { return ccSelection; },
+    set ccSelection(v) { ccSelection = v; },
+    get mahjongSelection() { return mahjongSelection; },
+    set mahjongSelection(v) { mahjongSelection = v; },
+    get mmDraft() { return mmDraft; },
+    set mmDraft(v) { mmDraft = v; },
+    get mmDraftRow() { return mmDraftRow; },
+    set mmDraftRow(v) { mmDraftRow = v; },
     get moveInFlight() { return moveInFlight; },
     syncAiExhibitionLoop: (...args) => syncAiExhibitionLoop(...args),
     stepAiExhibition: (...args) => stepAiExhibition(...args),
@@ -632,7 +653,13 @@ import {
       addons.forEach(pack => {
         const row = document.createElement('label');
         row.className = 'addon-pack-row';
-        const gamesList = (pack.games || []).map(g => `${g.icon || ''} ${g.name}`).join(', ');
+        const gamesList = (pack.games || []).map(g => {
+          if (typeof g === 'string') {
+            const meta = GAME_REGISTRY[g];
+            return meta ? `${meta.icon || ''} ${meta.name}`.trim() : g;
+          }
+          return `${g.icon || ''} ${g.name}`.trim();
+        }).filter(Boolean).join(', ');
         const descText = gamesList || pack.description || 'Optional expansion pack';
         row.innerHTML = `
           <div class="addon-pack-info">
@@ -1222,8 +1249,73 @@ import {
     }, 750);
   }
 
+  function setFocusMode(enabled) {
+    if (!appContainer) return;
+    appContainer.classList.toggle('focus-mode', enabled);
+    if (btnFocusMode) {
+      btnFocusMode.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+    if (btnExitFocus) {
+      btnExitFocus.classList.toggle('hidden', !enabled);
+    }
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  function setActiveMenuTab(tabId) {
+    const tab = tabId || 'game';
+    const menuTabsEl = document.getElementById('menu-tabs');
+    if (menuTabsEl) {
+      menuTabsEl.querySelectorAll('[data-menu-tab]').forEach(btn => {
+        const active = btn.dataset.menuTab === tab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    }
+    document.querySelectorAll('#modal-menu .menu-tab-panel').forEach(panel => {
+      panel.classList.toggle('hidden', panel.dataset.menuPanel !== tab);
+    });
+    syncAllResponsiveSelects();
+  }
+
+  function openLobby() {
+    modalMenu.classList.remove('hidden');
+    if (!supportsHeadToHeadMode(selectedGame)) {
+      selectedGame = 'connect4';
+      applyGameCategoryFilter(getCategoryForGame(selectedGame), false);
+      updateModeOptionsForGame(selectedGame);
+      updateVariantPills(selectedGame);
+      updateGridSizePills(selectedGame);
+    }
+    setActiveMenuTab('options');
+    document.querySelectorAll('#group-mode .pill-btn').forEach(b => b.classList.remove('active'));
+    const roomPill = document.querySelector('#group-mode .pill-btn[data-mode="room"]');
+    if (roomPill) roomPill.classList.add('active');
+    selectedMode = 'room';
+    updateModeSectionsVisibility('room');
+    syncPillGroupSelect(document.getElementById('group-mode'));
+
+    if (tabJoin) tabJoin.classList.add('active');
+    if (tabHost) tabHost.classList.remove('active');
+    if (roomJoinBox) roomJoinBox.classList.remove('hidden');
+    roomAction = 'join';
+    fetchAvailableRooms();
+  }
+
+  function closeSettingsModal(revertPreview = true) {
+    if (revertPreview && settingsPreviewBackup) {
+      applyTheme(settingsPreviewBackup.theme, settingsPreviewBackup.boardTheme, settingsPreviewBackup.pieceTheme);
+    }
+    settingsPreviewBackup = null;
+    if (modalSettings) modalSettings.classList.add('hidden');
+  }
+
   function openSettingsModal() {
     if (!modalSettings) return;
+    settingsPreviewBackup = {
+      theme: clientTheme,
+      boardTheme: clientBoardTheme,
+      pieceTheme: clientPieceTheme
+    };
     if (settingPlayerName) settingPlayerName.value = clientPlayerName;
 
     // Set theme active pill
@@ -1274,6 +1366,13 @@ import {
     });
     document.querySelectorAll('#group-setting-diff .pill-btn').forEach(btn => {
       btn.classList.toggle('active', (btn.dataset.diff || 'smart') === clientDefaultDiff);
+    });
+    document.querySelectorAll('#group-setting-stance .pill-btn').forEach(btn => {
+      btn.classList.toggle('active', (btn.dataset.stance || 'neutral') === clientDefaultStance);
+    });
+    const disabledPackSet = new Set(clientDisabledPacks.map(p => String(p).toLowerCase()));
+    document.querySelectorAll('#group-setting-addons .addon-pack-toggle').forEach(cb => {
+      cb.checked = !disabledPackSet.has(String(cb.dataset.packId || '').toLowerCase());
     });
     document.querySelectorAll('#group-setting-size .pill-btn').forEach(btn => {
       btn.classList.toggle('active', (btn.dataset.size || 'standard') === clientDefaultSize);
@@ -1547,6 +1646,19 @@ import {
       } else {
         connectPlayerStream(clientPlayerName);
       }
+      loadCatalogAndAddons({
+        serverBase: clientServerUrl,
+        forceOffline: shouldForceOffline(),
+        disabledPacks: clientDisabledPacks
+      }).then(() => {
+        renderCatalogControls();
+        applyGameCategoryFilter(getCategoryForGame(selectedGame), false);
+        applySettingFavCategoryFilter(getCategoryForGame(clientFavGame), false);
+        updateModeOptionsForGame(selectedGame);
+        updateVariantPills(selectedGame);
+        updateGridSizePills(selectedGame);
+        syncAllResponsiveSelects();
+      });
     }
 
     updateVariantPills(selectedGame);
@@ -1555,7 +1667,7 @@ import {
 
     playSound('tap');
     triggerHaptic(20);
-    if (modalSettings) modalSettings.classList.add('hidden');
+    closeSettingsModal(false);
   }
 
   // Build a direct shareable URL that immediately starts a specific game & mode
@@ -1812,7 +1924,7 @@ import {
       onSessionUpdated(sessionObj);
       connectStream(sessionObj.id || sessionObj.Id);
       const roomHintsEnabled = sessionObj.hintsEnabled !== undefined ? sessionObj.hintsEnabled : (sessionObj.HintsEnabled !== undefined ? sessionObj.HintsEnabled : true);
-      if (roomHintsEnabled) {
+      if ((sessionObj.mode || sessionObj.Mode) === 'room' && roomHintsEnabled) {
         showSpeechBubble('⚠️ Hints are enabled in this room. Using hints excludes the game from leaderboards.', 'Room Notice');
       }
     } catch (e) {
@@ -1989,7 +2101,7 @@ import {
       onSessionUpdated(sessionObj);
       connectStream(sessionObj.id || sessionObj.Id);
       const roomHintsEnabled = sessionObj.hintsEnabled !== undefined ? sessionObj.hintsEnabled : (sessionObj.HintsEnabled !== undefined ? sessionObj.HintsEnabled : true);
-      if (roomHintsEnabled) {
+      if ((sessionObj.mode || sessionObj.Mode) === 'room' && roomHintsEnabled) {
         showSpeechBubble('⚠️ Hints are enabled in this room. Using hints excludes the game from leaderboards.', 'Room Notice');
       }
     } catch (e) {
@@ -2084,7 +2196,11 @@ import {
       return;
     }
     try {
-      const res = await fetchApi(`/api/session/${currentSession.id}/reset-series`, { method: 'POST' });
+      const res = await fetchApi(`/api/session/${currentSession.id}/reset-series`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerToken: playerToken })
+      });
       if (res.ok) {
         lastGameOverKey = null;
         playSound('tap');
@@ -2168,7 +2284,8 @@ import {
     }
     setConnectionStatus('reconnecting');
     try {
-      const url = apiUrl(`/api/session/${sessionId}/stream?spectator=${Boolean(isSpectator)}`);
+      const tokenParam = playerToken ? `&playerToken=${encodeURIComponent(playerToken)}` : '';
+      const url = apiUrl(`/api/session/${sessionId}/stream?spectator=${Boolean(isSpectator)}${tokenParam}`);
       sseSource = new EventSource(url);
       sseSource.onopen = function () {
         setConnectionStatus('connected');
@@ -2351,13 +2468,21 @@ import {
     }
   }
 
-  async function submitMove(x, y) {
+  async function submitMove(x, y, extra = null) {
     clearActiveHint(false);
-    return postMovePayload({
+    const payload = {
       x: Number(x),
       y: Number(y),
       playerToken: playerToken
-    });
+    };
+    if (extra && typeof extra === 'object') {
+      if (extra.toX !== undefined && extra.toX !== null) payload.toX = Number(extra.toX);
+      if (extra.toY !== undefined && extra.toY !== null) payload.toY = Number(extra.toY);
+      if (extra.digit !== undefined && extra.digit !== null) payload.digit = Number(extra.digit);
+      if (Array.isArray(extra.placements)) payload.placements = extra.placements;
+      if (extra.isPass !== undefined) payload.isPass = Boolean(extra.isPass);
+    }
+    return postMovePayload(payload);
   }
 
   async function submitPieceMove(fromX, fromY, toX, toY) {
@@ -2410,7 +2535,7 @@ import {
       const res = await fetchApi(`/api/session/${currentSession.id}/reset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isRematch: Boolean(isRematch) })
+        body: JSON.stringify({ isRematch: Boolean(isRematch), playerToken: playerToken })
       });
       if (res.ok) {
         lastGameOverKey = null;
@@ -2468,19 +2593,21 @@ import {
 
   // Handle session updates
   function onSessionUpdated(rawSession) {
-    const session = normalizeSession(rawSession);
-    if (!session) return;
-
-    if (session.gameType && !GAME_REGISTRY[session.gameType]) {
-      ensureGamePackLoaded(session.gameType, {
+    if (!rawSession) return;
+    const rawType = String(rawSession.gameType || rawSession.GameType || '').trim().toLowerCase();
+    if (rawType && !GAME_REGISTRY[rawType]) {
+      ensureGamePackLoaded(rawType, {
         serverBase: clientServerUrl,
         forceOffline: shouldForceOffline()
       }).then(loaded => {
-        if (loaded && currentSession && currentSession.id === session.id) {
-          renderBoard(currentSession);
+        if (loaded) {
+          onSessionUpdated(rawSession);
         }
       });
     }
+
+    const session = normalizeSession(rawSession);
+    if (!session) return;
 
     if (isOfflineSession(session)) {
       setConnectionStatus('offline');
@@ -2516,6 +2643,14 @@ import {
       pendingScrabblePlacements = [];
       selectedSudokuCell = null;
       highlightedSudokuDigit = null;
+      cardSelection = null;
+      bgSelectedFrom = null;
+      ccSelection = null;
+      mahjongSelection = null;
+      if (prevId !== session.id) {
+        mmDraft = null;
+        mmDraftRow = null;
+      }
     }
     currentSession = session;
 
@@ -2692,8 +2827,9 @@ import {
     } else if (session.status === 'Finished') {
       statusText.textContent = `🎉 ${session.winner} Wins!`;
     } else if (session.status === 'Draw') {
-      if (session.gameType === 'wordle' || session.gameType === 'minesweeper') {
-        statusText.textContent = `${session.gameType === 'wordle' ? '📖' : '💥'} ${session.lastMoveText || 'Game Over'}`;
+      if (session.gameType === 'wordle' || session.gameType === 'minesweeper' || session.gameType === 'mastermind') {
+        const icon = session.gameType === 'wordle' ? '📖' : (session.gameType === 'minesweeper' ? '💥' : '🔍');
+        statusText.textContent = `${icon} ${session.lastMoveText || 'Game Over'}`;
       } else {
         statusText.textContent = `🤝 Game Draw!`;
       }
@@ -2712,9 +2848,9 @@ import {
       gameOverMsg.textContent = (session.gameType === 'chomp' && session.variant === 'standard')
         ? 'Ate the poison block! Better luck next time.'
         : 'Congratulations on an amazing match!';
-    } else if (session.gameType === 'minesweeper' || session.gameType === 'wordle') {
+    } else if (session.gameType === 'minesweeper' || session.gameType === 'wordle' || session.gameType === 'mastermind') {
       playSound('draw');
-      gameOverIcon.textContent = session.gameType === 'minesweeper' ? '💥' : '📖';
+      gameOverIcon.textContent = session.gameType === 'minesweeper' ? '💥' : (session.gameType === 'wordle' ? '📖' : '🔍');
       gameOverTitle.textContent = 'Game Over';
       gameOverMsg.textContent = session.lastMoveText || 'Better luck next time!';
     } else {
@@ -2789,7 +2925,8 @@ import {
     document.querySelectorAll('.modal').forEach(modal => {
       modal.addEventListener('click', (e) => {
         if (e.target === modal || e.target.classList.contains('modal-backdrop')) {
-          modal.classList.add('hidden');
+          if (modal === modalSettings) closeSettingsModal(true);
+          else modal.classList.add('hidden');
         }
       });
     });
@@ -2802,19 +2939,6 @@ import {
       if (soundEnabled) playSound('tap');
     });
 
-    // Focus / Auto-Hide UI Mode toggle
-    function setFocusMode(enabled) {
-      if (!appContainer) return;
-      appContainer.classList.toggle('focus-mode', enabled);
-      if (btnFocusMode) {
-        btnFocusMode.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-      }
-      if (btnExitFocus) {
-        btnExitFocus.classList.toggle('hidden', !enabled);
-      }
-      window.dispatchEvent(new Event('resize'));
-    }
-
     if (btnFocusMode) {
       btnFocusMode.addEventListener('click', () => {
         const isActive = appContainer && appContainer.classList.contains('focus-mode');
@@ -2824,30 +2948,6 @@ import {
 
     if (btnExitFocus) {
       btnExitFocus.addEventListener('click', () => setFocusMode(false));
-    }
-
-    // Open Lobby view
-    function openLobby() {
-      modalMenu.classList.remove('hidden');
-      if (!supportsHeadToHeadMode(selectedGame)) {
-        selectedGame = 'connect4';
-        applyGameCategoryFilter(getCategoryForGame(selectedGame), false);
-        updateModeOptionsForGame(selectedGame);
-        updateVariantPills(selectedGame);
-        updateGridSizePills(selectedGame);
-      }
-      document.querySelectorAll('#group-mode .pill-btn').forEach(b => b.classList.remove('active'));
-      const roomPill = document.querySelector('#group-mode .pill-btn[data-mode="room"]');
-      if (roomPill) roomPill.classList.add('active');
-      selectedMode = 'room';
-      updateModeSectionsVisibility('room');
-      syncPillGroupSelect(document.getElementById('group-mode'));
-
-      tabJoin.classList.add('active');
-      tabHost.classList.remove('active');
-      if (roomJoinBox) roomJoinBox.classList.remove('hidden');
-      roomAction = 'join';
-      fetchAvailableRooms();
     }
 
     if (btnOpenLobby) {
@@ -3076,20 +3176,6 @@ import {
 
     // Menu modal tab switching
     const menuTabsEl = document.getElementById('menu-tabs');
-    function setActiveMenuTab(tabId) {
-      const tab = tabId || 'game';
-      if (menuTabsEl) {
-        menuTabsEl.querySelectorAll('[data-menu-tab]').forEach(btn => {
-          const active = btn.dataset.menuTab === tab;
-          btn.classList.toggle('active', active);
-          btn.setAttribute('aria-selected', active ? 'true' : 'false');
-        });
-      }
-      document.querySelectorAll('#modal-menu .menu-tab-panel').forEach(panel => {
-        panel.classList.toggle('hidden', panel.dataset.menuPanel !== tab);
-      });
-      syncAllResponsiveSelects();
-    }
     if (menuTabsEl) {
       menuTabsEl.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-menu-tab]');
@@ -3134,7 +3220,7 @@ import {
       btnSettings.addEventListener('click', () => openSettingsModal());
     }
     if (btnCloseSettings) {
-      btnCloseSettings.addEventListener('click', () => modalSettings.classList.add('hidden'));
+      btnCloseSettings.addEventListener('click', () => closeSettingsModal(true));
     }
     if (btnOpenSettingsMenu) {
       btnOpenSettingsMenu.addEventListener('click', () => {
@@ -3693,11 +3779,16 @@ import {
     });
   }
 
-  // Native Android back button handler (returns true if consumed by closing a modal/replay)
+  // Native Android back button handler (returns true if consumed by closing a modal/replay/focus mode)
   window.handleAndroidBackButton = function () {
     const openModal = document.querySelector('.modal:not(.hidden)');
     if (openModal) {
-      openModal.classList.add('hidden');
+      if (openModal === modalSettings) closeSettingsModal(true);
+      else openModal.classList.add('hidden');
+      return true;
+    }
+    if (appContainer && appContainer.classList.contains('focus-mode')) {
+      setFocusMode(false);
       return true;
     }
     if (replayIndex !== null) {

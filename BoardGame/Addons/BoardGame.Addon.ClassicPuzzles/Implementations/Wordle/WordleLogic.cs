@@ -172,7 +172,8 @@ namespace BoardGame.Library.Implementations.Wordle
 
         public bool IsValidMove(IBoard board, ILocation location) => false;
 
-        public bool ApplyMove(IBoard board, IPlayer player, ILocation location) => false;
+        public bool ApplyMove(IBoard board, IPlayer player, ILocation location) =>
+            ApplyMove(board, player, (IMove)location);
 
         public bool IsValidMove(IBoard board, IPlayer player, IMove move)
         {

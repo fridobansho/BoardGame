@@ -4,8 +4,8 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/var/home/david/Source/BoardGame-workspace
-ExecStart=/var/home/david/Source/BoardGame-workspace/run-service.sh
+WorkingDirectory=@WORKDIR@
+ExecStart=@WORKDIR@/run-service.sh
 Restart=on-failure
 RestartSec=5s
 

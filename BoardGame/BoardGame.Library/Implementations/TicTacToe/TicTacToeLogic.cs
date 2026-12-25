@@ -5,7 +5,7 @@ namespace BoardGame.Library.Implementations.TicTacToe
     using System.Collections.Generic;
     using System.Linq;
 
-    public class TicTacToeLogic : IGameLogic, ITerminalStateGameLogic
+    public class TicTacToeLogic : IGameLogic, ITerminalStateGameLogic, ILegalMoveProvider
     {
         private static readonly (int dx, int dy)[] Directions =
         {
@@ -115,7 +115,7 @@ namespace BoardGame.Library.Implementations.TicTacToe
 
         public bool IsValidMove(IBoard board, ILocation location)
         {
-            if (location != null && board != null && board.CheckBounds(location.X, location.Y))
+            if (location != null && location is not PieceMove && location is not SudokuMove && location is not WordMove && board != null && board.CheckBounds(location.X, location.Y))
             {
                 var piece = board.PieceAt(location.X, location.Y);
                 if (piece != null && piece.Value == BlankPiece.BlankValue)
@@ -167,10 +167,11 @@ namespace BoardGame.Library.Implementations.TicTacToe
 
         public IEnumerable<IPlayer> GetWinners(IBoard board, IEnumerable<IPlayer> players)
         {
+            if (board == null) throw new ArgumentNullException(nameof(board));
             ValidatePlayers(players);
             var playerList = players.ToList();
 
-            if (board.Width <= 3 && board.Height <= 3 && TargetLength == 0 && !ExactTargetOnly)
+            if (board.Width == board.Height && board.Width <= 3 && TargetLength == 0 && !ExactTargetOnly)
             {
                 return GetStandard3x3Winners(board, players, playerList);
             }
@@ -280,7 +281,25 @@ namespace BoardGame.Library.Implementations.TicTacToe
         private IPlayer ResolveWinner(IPlayer lineMaker, List<IPlayer> playerList)
         {
             if (!IsMisere) return lineMaker;
-            return playerList.First(p => !ReferenceEquals(p, lineMaker));
+            return playerList.FirstOrDefault(p => !ReferenceEquals(p, lineMaker)) ?? lineMaker;
+        }
+
+        public IReadOnlyList<IMove> GetLegalMoves(IBoard board, IPlayer player)
+        {
+            if (board == null) throw new ArgumentNullException(nameof(board));
+            var moves = new List<IMove>();
+            for (int x = 0; x < board.Width; x++)
+            {
+                for (int y = 0; y < board.Height; y++)
+                {
+                    var loc = new Location(x, y);
+                    if (IsValidMove(board, loc))
+                    {
+                        moves.Add(loc);
+                    }
+                }
+            }
+            return moves;
         }
 
         internal static bool HasTargetInARow(

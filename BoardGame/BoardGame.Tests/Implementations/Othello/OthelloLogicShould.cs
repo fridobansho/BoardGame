@@ -90,5 +90,19 @@ namespace BoardGame.Tests.Implementations.Othello
             var winners = _logic.GetWinners(board, players).ToList();
             Assert.That(winners, Is.Not.Empty);
         }
+
+        [Test]
+        public void RejectSubtypesBreakOnForeignPieceAndExposeLegalMoves()
+        {
+            Assert.That(_logic, Is.InstanceOf<ILegalMoveProvider>());
+            Assert.That(((ILegalMoveProvider)_logic).GetLegalMoves(_board, _p1).Count, Is.EqualTo(4));
+            Assert.That(_logic.IsValidMove(_board, _p1, new PieceMove(2, 3, 2, 3)), Is.False);
+            Assert.That(_logic.IsValidMove(_board, _p1, new SudokuMove(2, 3, 1)), Is.False);
+            Assert.That(_logic.IsValidMove(null, _p1, new Location(2, 3)), Is.False);
+
+            // Place foreign piece between White disc and Black anchor -> ray must break, move invalid
+            _board.PieceAt(3, 3, new Piece("Z"));
+            Assert.That(_logic.IsValidMove(_board, _p1, new Location(2, 3)), Is.False);
+        }
     }
 }

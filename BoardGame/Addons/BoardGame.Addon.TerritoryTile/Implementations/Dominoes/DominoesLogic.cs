@@ -25,8 +25,11 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.Dominoes
         private int _leftEnd = -1;
         private int _rightEnd = -1;
         private int _consecutivePasses;
+        private bool _initialized;
         private readonly int? _seed;
         private string _lastMoveMessage = string.Empty;
+        private int _lastMoveX = -1;
+        private int _lastMoveY = -1;
         private IPlayer[] _players = Array.Empty<IPlayer>();
 
         public DominoesLogic(int? seed = null)
@@ -64,7 +67,10 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.Dominoes
             _leftEnd = -1;
             _rightEnd = -1;
             _consecutivePasses = 0;
+            _initialized = true;
             _lastMoveMessage = string.Empty;
+            _lastMoveX = -1;
+            _lastMoveY = -1;
 
             var tiles = new List<string>(28);
             for (int a = 0; a <= 6; a++)
@@ -140,7 +146,8 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.Dominoes
 
         public bool IsValidMove(IBoard board, IPlayer player, IMove move)
         {
-            if (move is not Location loc) return false;
+            if (!_initialized || GetWinners(board, _players).Any()) return false;
+            if (move is not Location loc || move is PieceMove || move is SudokuMove || move is WordMove) return false;
             int pIdx = GetPlayerIndex(player);
             if (loc.X == -1)
             {
@@ -160,6 +167,8 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.Dominoes
                 return false;
 
             int pIdx = GetPlayerIndex(player);
+            _lastMoveX = loc.X;
+            _lastMoveY = loc.Y;
             if (loc.X == -1)
             {
                 if (_boneyard.Count > 0)
@@ -211,10 +220,12 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.Dominoes
 
         public IEnumerable<IPlayer> GetWinners(IBoard board, IEnumerable<IPlayer> players)
         {
+            if (!_initialized) return Array.Empty<IPlayer>();
             var list = players.ToList();
+            if (list.Count < 1) return Array.Empty<IPlayer>();
             if (_hands[0].Count == 0) return new[] { list[0] };
-            if (_hands[1].Count == 0) return new[] { list[1] };
-            if (_consecutivePasses >= 2)
+            if (_hands[1].Count == 0 && list.Count >= 2) return new[] { list[1] };
+            if (_consecutivePasses >= 2 && list.Count >= 2)
             {
                 int p1Pips = PipSum(_hands[0]);
                 int p2Pips = PipSum(_hands[1]);
@@ -235,7 +246,7 @@ namespace BoardGame.Addon.TerritoryTile.Implementations.Dominoes
 
         public void SetScore(IPlayer player, int score) { }
         public string GetLastMoveText(IPlayer player) => _lastMoveMessage;
-        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => (null, null);
+        public (int? X, int? Y) GetLastMoveCoords(IPlayer player) => _lastMoveY >= 0 ? (_lastMoveX, _lastMoveY) : (null, null);
 
         public GameViewState GetViewState(IBoard board, IReadOnlyList<IPlayer> players, int currentTurnIndex, int? viewerPlayerIndex)
         {

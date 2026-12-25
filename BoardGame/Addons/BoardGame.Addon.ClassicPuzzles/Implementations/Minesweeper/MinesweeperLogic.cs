@@ -2,6 +2,7 @@ namespace BoardGame.Library.Implementations.Minesweeper
 {
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.Linq;
     using Interfaces;
 
@@ -33,8 +34,28 @@ namespace BoardGame.Library.Implementations.Minesweeper
 
         public static int GetDailySeed(DateTime? utcDate = null)
         {
+            return GetDailySeed(utcDate, salt: 0);
+        }
+
+        public static int GetDailySeed(DateTime? utcDate, int salt)
+        {
             var dt = utcDate ?? DateTime.UtcNow;
-            return int.Parse(dt.ToString("yyyyMMdd")) + 777;
+            int dateKey = int.Parse(dt.ToString("yyyyMMdd", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            unchecked
+            {
+                uint hash = 2166136261u;
+                hash = (hash ^ (uint)dateKey) * 16777619u;
+                hash = (hash ^ 777u) * 16777619u;
+                hash = (hash ^ (uint)salt) * 16777619u;
+                hash ^= hash >> 16;
+                return (int)(hash & 0x7FFFFFFFu);
+            }
+        }
+
+        internal bool IsMineAt(int x, int y)
+        {
+            if (!_minesPlaced || x < 0 || y < 0 || x >= _mines.GetLength(0) || y >= _mines.GetLength(1)) return false;
+            return _mines[x, y];
         }
 
         public static MinesweeperLogic CreateDaily(DateTime? utcDate = null)

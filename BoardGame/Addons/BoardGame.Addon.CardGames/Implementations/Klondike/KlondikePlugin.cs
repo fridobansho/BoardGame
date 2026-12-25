@@ -114,8 +114,13 @@ namespace BoardGame.Addon.CardGames.Implementations.Klondike
                     return new GameHintResult(X: 1, Y: 0, ToX: 3 + dest, ToY: 0, HintType: "solve", Reason: $"Play Waste card onto column {dest + 1}.", Stance: stance);
             }
 
-            // 4. Draw from stock
-            return new GameHintResult(X: 0, Y: 0, HintType: "solve", Reason: "Draw from the Stock pile.", Stance: stance);
+            // 4. Draw from stock (only if stock or waste has cards)
+            if (kl.IsValidMove(board, player, new Location(0, 0)))
+            {
+                return new GameHintResult(X: 0, Y: 0, HintType: "solve", Reason: "Draw from the Stock pile.", Stance: stance);
+            }
+
+            return null;
         }
     }
 }

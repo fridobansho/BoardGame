@@ -22,7 +22,22 @@ namespace BoardGame.Addon.ClassicStrategy.Implementations.ChineseCheckers
 
         private IPlayer[] _players = Array.Empty<IPlayer>();
 
-        public bool IsFastVariant { get; set; }
+        private bool _isFastVariant;
+        public bool IsFastVariant
+        {
+            get => _isFastVariant;
+            set
+            {
+                _isFastVariant = value;
+                foreach (var kvp in PlayerPieces)
+                {
+                    if (kvp.Key is SmartChineseCheckersPlayer ai)
+                    {
+                        ai.IsFastVariant = value;
+                    }
+                }
+            }
+        }
         public IDictionary<IPlayer, IPiece> PlayerPieces { get; private set; } = new Dictionary<IPlayer, IPiece>();
 
         public static bool IsStarCell(int x, int y)
@@ -121,6 +136,9 @@ namespace BoardGame.Addon.ClassicStrategy.Implementations.ChineseCheckers
             while (queue.Count > 0)
             {
                 var (cx, cy) = queue.Dequeue();
+                bool IsOccupied(int x, int y) =>
+                    !(x == fromX && y == fromY) && board.PieceAt(x, y).Value != BlankPiece.BlankValue;
+
                 foreach (var (dq, dr) in Directions)
                 {
                     if (!IsFastVariant)
@@ -130,8 +148,8 @@ namespace BoardGame.Addon.ClassicStrategy.Implementations.ChineseCheckers
                         int jx = cx + dq * 2;
                         int jy = cy + dr * 2;
                         if (InBounds(board, jx, jy) && IsStarCell(mx, my) && IsStarCell(jx, jy)
-                            && board.PieceAt(mx, my).Value != BlankPiece.BlankValue
-                            && board.PieceAt(jx, jy).Value == BlankPiece.BlankValue
+                            && IsOccupied(mx, my)
+                            && !IsOccupied(jx, jy)
                             && visited.Add((jx, jy)))
                         {
                             dests.Add((jx, jy));
@@ -147,14 +165,14 @@ namespace BoardGame.Addon.ClassicStrategy.Implementations.ChineseCheckers
                             int mx = cx + dq * dist;
                             int my = cy + dr * dist;
                             if (!InBounds(board, mx, my) || !IsStarCell(mx, my)) break;
-                            if (board.PieceAt(mx, my).Value != BlankPiece.BlankValue)
+                            if (IsOccupied(mx, my))
                             {
                                 bool clearAfter = true;
                                 for (int k = 1; k < dist; k++)
                                 {
                                     int tx = mx + dq * k;
                                     int ty = my + dr * k;
-                                    if (!InBounds(board, tx, ty) || !IsStarCell(tx, ty) || board.PieceAt(tx, ty).Value != BlankPiece.BlankValue)
+                                    if (!InBounds(board, tx, ty) || !IsStarCell(tx, ty) || IsOccupied(tx, ty))
                                     {
                                         clearAfter = false;
                                         break;
@@ -163,7 +181,7 @@ namespace BoardGame.Addon.ClassicStrategy.Implementations.ChineseCheckers
                                 int jx = cx + dq * dist * 2;
                                 int jy = cy + dr * dist * 2;
                                 if (clearAfter && InBounds(board, jx, jy) && IsStarCell(jx, jy)
-                                    && board.PieceAt(jx, jy).Value == BlankPiece.BlankValue
+                                    && !IsOccupied(jx, jy)
                                     && visited.Add((jx, jy)))
                                 {
                                     dests.Add((jx, jy));
@@ -180,7 +198,8 @@ namespace BoardGame.Addon.ClassicStrategy.Implementations.ChineseCheckers
             return dests;
         }
 
-        public bool ApplyMove(IBoard board, IPlayer player, ILocation location) => false;
+        public bool ApplyMove(IBoard board, IPlayer player, ILocation location) =>
+            ApplyMove(board, player, (IMove)location);
 
         public bool ApplyMove(IBoard board, IPlayer player, IMove move)
         {

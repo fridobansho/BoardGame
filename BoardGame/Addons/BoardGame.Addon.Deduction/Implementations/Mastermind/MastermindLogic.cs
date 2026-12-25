@@ -94,7 +94,8 @@ namespace BoardGame.Addon.Deduction.Implementations.Mastermind
             return true;
         }
 
-        public bool ApplyMove(IBoard board, IPlayer player, ILocation location) => false;
+        public bool ApplyMove(IBoard board, IPlayer player, ILocation location) =>
+            ApplyMove(board, player, (IMove)location);
 
         public bool ApplyMove(IBoard board, IPlayer player, IMove move)
         {
@@ -150,7 +151,10 @@ namespace BoardGame.Addon.Deduction.Implementations.Mastermind
         {
             if (!_solved && _currentRow >= MaxGuesses)
             {
-                outcome = new GameTerminalOutcome(IsDraw: true, Message: $"Out of guesses! Secret code was {_secret}.");
+                outcome = new GameTerminalOutcome(
+                    IsDraw: true,
+                    Message: $"Out of guesses! Secret code was {_secret}.",
+                    PrecedesWinCheck: true);
                 return true;
             }
             outcome = default;

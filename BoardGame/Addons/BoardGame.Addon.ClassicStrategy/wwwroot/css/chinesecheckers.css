@@ -1,7 +1,7 @@
 /* Chinese Checkers 6-Pointed Star Board */
 .cc-board {
   position: relative;
-  width: min(94vw, 560px, calc(100dvh - 180px));
+  width: min(calc(94vw + var(--focus-vw-boost, 0vw)), calc(560px + var(--focus-extra-w, 0px)), max(280px, calc(100dvh - 180px + var(--focus-extra-h, 0px))));
   aspect-ratio: 1 / 1.08;
   border-radius: 50%;
   background: radial-gradient(circle at center, #1e293b 0%, #0f172a 75%, #020617 100%);

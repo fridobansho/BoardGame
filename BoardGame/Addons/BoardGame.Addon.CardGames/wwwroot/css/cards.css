@@ -132,7 +132,7 @@
   display: grid;
   gap: 8px;
   width: 100%;
-  max-width: min(94vw, 520px);
+  max-width: min(calc(94vw + var(--focus-vw-boost, 0vw)), max(280px, calc(100dvh - 220px + var(--focus-extra-h, 0px))), calc(520px + var(--focus-extra-w, 0px)));
 }
 
 .memory-card {

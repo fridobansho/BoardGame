@@ -341,8 +341,8 @@ namespace BoardGame.Library.Implementations.Scrabble
                 }
             }
 
-            // Verify rack contains placed letters (if player rack is initialized and populated)
-            if (player != null && _racks.TryGetValue(player, out var rack) && rack.Count > 0)
+            // Verify rack contains placed letters whenever player rack is initialized (even if empty)
+            if (player != null && _racks.TryGetValue(player, out var rack))
             {
                 var available = new int[26];
                 foreach (char c in rack)

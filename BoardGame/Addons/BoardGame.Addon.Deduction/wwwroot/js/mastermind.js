@@ -33,6 +33,8 @@ export default {
     supportsSolo: true,
     supportsHeadToHead: false,
     supportsAiVsAi: false,
+    supportsUndo: false,
+    isScoredGame: true,
     defaultWidth: 4,
     defaultHeight: 10,
     aliases: [],
@@ -64,7 +66,13 @@ export default {
           return { valid: false, error: 'Invalid Mastermind guess.' };
         }
       }
-      return { valid: true, move: { type: 'word', placements: ordered } };
+      return {
+        valid: true,
+        move: { type: 'word', placements: ordered },
+        actualX: 0,
+        actualY: st.currentRow,
+        moveText: `${playerName} guessed ${ordered.map(p => String(p.letter).toUpperCase()).join('')}`
+      };
     },
     applyPreparedMove(s, playerIndex, move) {
       const st = s.customState;
@@ -88,7 +96,14 @@ export default {
       st.feedback.push([exact, colorOnly]);
       st.solved = exact === CODE_LEN;
       st.currentRow++;
-      s.player1GamePoints = st.solved ? Math.max(100, 1000 - (st.currentRow - 1) * 90) : 0;
+      s.p1GamePoints = st.solved ? Math.max(100, 1000 - (st.currentRow - 1) * 90) : 0;
+    },
+    checkPreWinTerminal(s) {
+      const st = s.customState;
+      if (!st.solved && st.currentRow >= MAX_ROWS) {
+        return { isDraw: true, precedesWinCheck: true, message: `Out of guesses! Secret code was ${st.secret}.` };
+      }
+      return null;
     },
     getWinners(s) {
       const st = s.customState;

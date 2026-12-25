@@ -2,6 +2,7 @@ package com.boardgame.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -26,13 +27,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 
 public class MainActivity extends Activity {
 
-    private static final String VIRTUAL_HOST = "appassets.androidplatform.net";
-    private static final String START_URL = "https://" + VIRTUAL_HOST + "/index.html";
+    private static final String START_URL = "https://" + WebAssetHelper.VIRTUAL_HOST + "/index.html";
     private static final String PREFS_NAME = "boardgame_android_prefs";
     private static final String KEY_SERVER_URL = "server_url";
 
@@ -59,7 +58,7 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setAllowFileAccess(true);
+        settings.setAllowFileAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
@@ -83,6 +82,22 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (webView != null) {
+            webView.onPause();
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) {
+            webView.onResume();
+        }
+    }
+
+    @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (webView != null) {
@@ -91,7 +106,7 @@ public class MainActivity extends Activity {
                 value -> {
                     if (!"\"1\"".equals(value) && !"1".equals(value)) {
                         runOnUiThread(() -> {
-                            if (webView.canGoBack()) {
+                            if (webView != null && webView.canGoBack()) {
                                 webView.goBack();
                             } else {
                                 finish();
@@ -149,11 +164,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void shareText(String title, String text) {
             if (text == null || text.isEmpty()) return;
-            Intent intent = new Intent(Intent.ACTION_SEND);
-            intent.setType("text/plain");
-            intent.putExtra(Intent.EXTRA_SUBJECT, title != null ? title : "BoardGame");
-            intent.putExtra(Intent.EXTRA_TEXT, text);
-            startActivity(Intent.createChooser(intent, title != null ? title : "Share BoardGame"));
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_SEND);
+                intent.setType("text/plain");
+                intent.putExtra(Intent.EXTRA_SUBJECT, title != null ? title : "BoardGame");
+                intent.putExtra(Intent.EXTRA_TEXT, text);
+                try {
+                    startActivity(Intent.createChooser(intent, title != null ? title : "Share BoardGame"));
+                } catch (ActivityNotFoundException ignored) {
+                    // No share target available on this device
+                }
+            });
         }
     }
 
@@ -167,7 +188,7 @@ public class MainActivity extends Activity {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();
-            if (uri == null || !WebAssetHelper.isVirtualHost(uri.getHost())) {
+            if (uri == null || !"https".equalsIgnoreCase(uri.getScheme()) || !WebAssetHelper.isVirtualHost(uri.getHost())) {
                 return null;
             }
 
@@ -180,10 +201,11 @@ public class MainActivity extends Activity {
             try {
                 InputStream stream = assets.open(assetPath);
                 String mimeType = WebAssetHelper.resolveMimeType(path);
+                String encoding = WebAssetHelper.isTextMimeType(mimeType) ? "UTF-8" : null;
                 Map<String, String> headers = new HashMap<>();
                 headers.put("Access-Control-Allow-Origin", "*");
                 headers.put("Cache-Control", "no-store");
-                return new WebResourceResponse(mimeType, "UTF-8", 200, "OK", headers, stream);
+                return new WebResourceResponse(mimeType, encoding, 200, "OK", headers, stream);
             } catch (IOException e) {
                 return notFound();
             }
@@ -192,7 +214,7 @@ public class MainActivity extends Activity {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();
-            if (uri != null && WebAssetHelper.isVirtualHost(uri.getHost())) {
+            if (uri != null && "https".equalsIgnoreCase(uri.getScheme()) && WebAssetHelper.isVirtualHost(uri.getHost())) {
                 return false;
             }
             return true;

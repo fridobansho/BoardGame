@@ -34,6 +34,19 @@ namespace BoardGame.Addon.RaceDice.Implementations.Ludo
         public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) =>
             new SmartLudoPlayer(name, gameLogic as LudoLogic);
 
+        protected override IPlayer CreateHintAiPlayer(IGameLogic gameLogic, IPlayer player, BoardGame.Library.Enumerations.AiStance stance)
+        {
+            var ai = new SmartLudoPlayer(player?.Name ?? "Hint", gameLogic as LudoLogic)
+            {
+                Stance = stance
+            };
+            if (gameLogic is LudoLogic ll && player != null && ll.PlayerPieces.TryGetValue(player, out var piece))
+            {
+                ai.PlayerIndexOverride = piece.Value == "Y" ? 1 : 0;
+            }
+            return ai;
+        }
+
         public override string GetInvalidMoveMessage(string variant) => "That token cannot move with the current roll.";
 
         public override bool TryParseMove(

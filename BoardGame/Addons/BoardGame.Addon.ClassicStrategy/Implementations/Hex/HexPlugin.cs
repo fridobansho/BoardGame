@@ -37,13 +37,33 @@ namespace BoardGame.Library.Implementations.Hex
 
         public override (string Variant, IBoard Board, IGameLogic Logic) CreateGame(GameCreationOptions options)
         {
+            string variant = options.Variant == "misere" ? "misere" : "standard";
             int size = options.CustomWidth is >= 5 and <= 11 ? options.CustomWidth.Value : 7;
-            return (options.Variant, new Board(size, size), new HexLogic
+            return (variant, new Board(size, size), new HexLogic
             {
-                IsMisere = options.Variant == "misere"
+                IsMisere = variant == "misere"
             });
         }
 
-        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic) => new SmartHexPlayer(name);
+        public override IPlayer CreateSmartAiPlayer(string name, IGameLogic gameLogic)
+        {
+            var ai = new SmartHexPlayer(name);
+            if (gameLogic is HexLogic hl)
+            {
+                ai.IsMisere = hl.IsMisere;
+            }
+            return ai;
+        }
+
+        protected override IPlayer CreateHintAiPlayer(IGameLogic gameLogic, IPlayer player, Enumerations.AiStance stance)
+        {
+            var ai = (SmartHexPlayer)CreateSmartAiPlayer(player?.Name ?? "Hint", gameLogic);
+            ai.Stance = stance;
+            if (gameLogic is HexLogic hl && player != null && hl.PlayerPieces.TryGetValue(player, out var piece))
+            {
+                ai.AssignedSymbol = piece.Value;
+            }
+            return ai;
+        }
     }
 }
